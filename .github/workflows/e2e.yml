@@ -18,9 +18,14 @@ on:
       repo_refs:
         description: 'Branches of the other repositories: "repository=branch,..."'
         default: ''
+      job:
+        description: The browser tests, or the pictures of the demo
+        type: choice
+        options: [tests, pictures]
+        default: tests
 
 concurrency:
-  group: e2e-${{ github.ref }}
+  group: e2e-${{ github.ref }}-${{ inputs.job }}
   cancel-in-progress: true
 
 permissions:
@@ -28,6 +33,7 @@ permissions:
 
 jobs:
   e2e:
+    if: inputs.job != 'pictures'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -69,4 +75,75 @@ jobs:
           path: |
             e2e-results/
             evenbeam-ui/test-results/
+          retention-days: 7
+
+  # The pages of the demo build (sample data, no server, no model): the
+  # released UI for "before", the branch for "after", and a short video.
+  pictures:
+    if: inputs.job == 'pictures'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: evenbeam/evenbeam-ui
+          ref: main
+          path: before
+
+      - uses: actions/checkout@v4
+        with:
+          repository: evenbeam/evenbeam-ui
+          ref: ${{ inputs.ui_ref }}
+          path: after
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install the tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq ffmpeg pngquant
+          (cd before && npm ci) & (cd after && npm ci) & wait
+          cd after && npx playwright install --with-deps chromium
+
+      - name: Build and serve both versions
+        env:
+          VITE_DEMO: "1"
+        run: |
+          (cd before && npx vite build) & (cd after && npx vite build) & wait
+          (cd before && nohup npx vite preview --port 4101 > ../before.log 2>&1 &)
+          (cd after && nohup npx vite preview --port 4102 > ../after.log 2>&1 &)
+          for port in 4101 4102; do
+            timeout 60 sh -c "until curl -fsS -o /dev/null http://localhost:$port/; do sleep 1; done"
+          done
+
+      - name: Take the pictures and the video
+        working-directory: after
+        env:
+          E2E_PICTURES: "1"
+          E2E_EXPECT_TIMEOUT_S: "20"
+        run: |
+          E2E_BASE_URL=http://localhost:4101 E2E_PICTURE_DIR=../pictures/before \
+            npx playwright test e2e/pictures.spec.ts --output=../run-before || echo "::warning::a page of the released version has no picture"
+          E2E_BASE_URL=http://localhost:4102 E2E_PICTURE_DIR=../pictures/after E2E_WALK=1 \
+            npx playwright test e2e/pictures.spec.ts --output=../run-after
+
+      - name: Make the files small
+        if: always()
+        run: |
+          find pictures -name '*.png' -exec pngquant --force --ext .png --quality 70-95 {} +
+          video="$(find run-after -path '*walk*' -name '*.webm' | head -n 1)"
+          [ -n "$video" ] || exit 0
+          cp "$video" pictures/walk.webm
+          # Still moments are cut, so the GIF stays short.
+          ffmpeg -v error -y -i "$video" -vf "fps=8,mpdecimate=max=12,setpts=N/8/TB,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=4" pictures/walk.gif
+          ls -l pictures pictures/*
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: |
+            pictures/
+            run-after/**/test-failed-*.png
           retention-days: 7
