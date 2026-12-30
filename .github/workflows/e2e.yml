@@ -138,7 +138,7 @@ jobs:
           [ -n "$video" ] || exit 0
           cp "$video" pictures/walk.webm
           # Still moments are cut, so the GIF stays short.
-          ffmpeg -v error -y -i "$video" -vf "fps=8,mpdecimate=max=12,setpts=N/8/TB,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=4" pictures/walk.gif
+          ffmpeg -v error -y -ss 1.5 -i "$video" -vf "fps=6,mpdecimate=max=9,setpts=N/6/TB,scale=880:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=bayer:bayer_scale=4" pictures/walk.gif
           ls -l pictures pictures/*
 
       - uses: actions/upload-artifact@v4
