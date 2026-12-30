@@ -103,8 +103,9 @@ jobs:
       - name: Install the tools
         run: |
           sudo apt-get update -q && sudo apt-get install -yq ffmpeg pngquant
-          # Release 1.0.1 has no lock file.
-          (cd before && npm install --no-audit --no-fund) & (cd after && npm ci) & wait
+          (cd after && npm ci)
+          # Release 1.0.1 has no lock file and uses the same libraries.
+          [ -f before/package-lock.json ] && (cd before && npm ci) || ln -s ../after/node_modules before/node_modules
           cd after && npx playwright install --with-deps chromium
 
       - name: Build and serve both versions
