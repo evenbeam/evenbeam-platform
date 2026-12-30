@@ -215,6 +215,8 @@ services:
       - STUDIO_EXECUTOR=celery
       # Runs at the same time on all workers, and of one project; more
       # runs wait in the studio queue.
+      # 1: the app lists the gateway's fake model too. For tests only.
+      - STUDIO_TEST_MODELS=${STUDIO_TEST_MODELS:-}
       - STUDIO_MAX_RUNNING=${STUDIO_MAX_RUNNING:-4}
       - STUDIO_MAX_RUNNING_PER_PROJECT=${STUDIO_MAX_RUNNING_PER_PROJECT:-2}
       # Uploaded datasets and corpora; core, worker and beat share the volume.
@@ -259,7 +261,7 @@ services:
     volumes:
       - studio_uploads:/data/uploads
     command: ["celery", "-A", "evenbeam.worker.app", "worker",
-              "-Q", "runs", "--concurrency", "2", "--loglevel", "INFO"]
+              "-Q", "runs", "--concurrency", "${STUDIO_MAX_RUNNING:-4}", "--loglevel", "INFO"]
     depends_on:
       - studio-core
 

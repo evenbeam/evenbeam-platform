@@ -4,7 +4,9 @@
 # Usage: scripts/backup.sh save [folder]     default: backups/<date>
 #        scripts/backup.sh restore <folder>
 #
-# A copy has the two databases (studio, mlflow) and the uploaded files.
+# A copy has the two databases (studio, mlflow), the uploaded files and what
+# the labs remember. The providers, their keys and the models that an admin
+# added in the app go to secrets/data-keys/ too.
 # secrets/ and gateway/keys/ are not in it: keep them in a safe place, a
 # restore on another computer needs them. The key that opens the names, logs
 # and comments goes to secrets/data-keys/, never into the copy: who gets only
@@ -46,6 +48,49 @@ restore_key() {
   rm -rf "$work"
 }
 
+# The stores outside the database: what the labs remember, and the providers,
+# keys and models that an admin added in the app.
+LAB_VOLUMES="promptops_data memory_data chroma_data"
+
+# The real name of a volume of this stack; nothing when it does not exist.
+volume_of() {
+  docker volume ls -q \
+    --filter "label=com.docker.compose.project=$(docker compose config --format json | sed -n 's/^  "name": "\(.*\)",*$/\1/p')" \
+    --filter "label=com.docker.compose.volume=$1" | head -n 1
+}
+
+# tar with one volume, as root: the files keep their owners.
+volume_tar() {
+  volume="$1"
+  shift
+  docker run --rm -i --network none --user 0 --entrypoint tar -v "$volume:/volume" "$(docker compose config --images studio-core | head -n 1)" "$@"
+}
+
+# Its services stand still for the seconds of the copy, so no file is half written.
+save_volume() {
+  volume=$(volume_of "$1")
+  [ -n "$volume" ] || return 0
+  users=$(docker ps -q --filter "volume=$volume" --filter status=running)
+  [ -z "$users" ] || docker pause $users > /dev/null
+  copied=0
+  volume_tar "$volume" -czf - -C /volume . > "$2" || copied=1
+  [ -z "$users" ] || docker unpause $users > /dev/null
+  return "$copied"
+}
+
+restore_volume() {
+  [ -s "$2" ] || return 0
+  docker compose create gateway > /dev/null 2>&1 || true
+  volume=$(volume_of "$1")
+  if [ -z "$volume" ]; then
+    echo "$1 is not in this stack: its copy stays in $2." >&2
+    return 0
+  fi
+  users=$(docker ps -q --filter "volume=$volume" --filter status=running)
+  [ -z "$users" ] || docker stop $users > /dev/null
+  volume_tar "$volume" -xzpf - -C /volume < "$2"
+}
+
 start_postgres() {
   docker compose up -d postgres
   tries=0
@@ -72,6 +117,16 @@ save() {
   done
   files -czf - -C /data/uploads --exclude=./.secrets . > "$part/uploads.tar.gz"
   save_key "$part"
+  for name in $LAB_VOLUMES; do
+    save_volume "$name" "$part/$name.tar.gz"
+  done
+  # It has the keys of the providers, so it goes next to the other secrets.
+  (umask 077 && mkdir -p "$KEYS" && save_volume gateway_state "$KEYS/new.gateway")
+  if [ -s "$KEYS/new.gateway" ]; then
+    gateway=$(sha256sum "$KEYS/new.gateway" | cut -c1-12)
+    mv "$KEYS/new.gateway" "$KEYS/$gateway.gateway.tar.gz"
+    echo "$gateway" > "$part/gateway.name"
+  fi
   # The folder gets its name only when every file is complete.
   mv "$part" "$folder"
   echo "Saved in $folder. Also keep secrets/ and gateway/keys/ in a safe place."
@@ -89,6 +144,10 @@ restore() {
     echo "$KEYS/$(cat "$folder/key.name").key is missing. Without it the names, logs and comments of this copy cannot be read. Nothing was changed." >&2
     exit 1
   fi
+  if [ -s "$folder/gateway.name" ] && [ ! -s "$KEYS/$(cat "$folder/gateway.name").gateway.tar.gz" ]; then
+    echo "$KEYS/$(cat "$folder/gateway.name").gateway.tar.gz is missing. It has the providers and their keys. Nothing was changed." >&2
+    exit 1
+  fi
   if [ "${CONFIRM:-}" != "yes" ]; then
     printf 'This replaces the agents, gates, users and files of this stack with %s.\nType "restore" to go on: ' "$folder"
     read -r answer
@@ -102,6 +161,12 @@ restore() {
   done
   put_files -xzf - -C /data/uploads < "$folder/uploads.tar.gz"
   restore_key "$folder"
+  for name in $LAB_VOLUMES; do
+    restore_volume "$name" "$folder/$name.tar.gz"
+  done
+  if [ -s "$folder/gateway.name" ]; then
+    restore_volume gateway_state "$KEYS/$(cat "$folder/gateway.name").gateway.tar.gz"
+  fi
   echo "Restored from $folder. Start the stack: make up"
 }
 

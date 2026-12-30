@@ -10,6 +10,8 @@ Version 1.0.1 has no release of its own: its changes are part of 1.1.0.
 - `EGRESS_LOCKED=true` keeps the egress mode of the installation. The default lets an admin change it in the app.
 
 ### Changed
+- `make backup` also copies the providers, keys and models of the gateway and the data of the labs.
+- `STUDIO_TEST_MODELS`: the app lists the gateway's fake model only with 1.
 - `EGRESS_MODE` and the provider keys in `.env` are first values. A change in the app (Operate, Providers) goes before them and needs no restart.
 - The ports 8000 (API) and 8080 (gateway) answer only this computer. `API_BIND=0.0.0.0` opens them. The UI has the API on its own port.
 - MLflow 3.19 (was 3.7). It changes its database at the first start, and MLflow 3.7 cannot read it after that: make a backup before the update. Valkey 8.1.13, Prometheus 3.13.7 and Grafana 12.4.18.

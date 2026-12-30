@@ -184,7 +184,7 @@ STUDIO_PASSWORD=<admin password> python3 scripts/benchmark.py gate --model llama
 ```
 
 - **Latency that the gateway adds:** n calls to the mock model. For each call, the time that the client measures minus the time with the provider (header `X-Upstream-Seconds`). It includes the key check, the rate limit, the queue and the HTTP hops, but not the model.
-- **Gate duration:** one gate of the `chat` suite (40 items) for a new version of the agent `bench-<model>` in team `support`. It needs the demo data (`make demo`).
+- **Gate duration:** one gate of the `chat` suite (75 items) for a new version of the agent `bench-<model>` in team `support`. It needs the demo data (`make demo`).
 
 Results are given with n, as p50 and p95. A control-plane number is the time that the platform adds (mock model); an inference number is the time of a real model on one machine ([docs/limits.md](docs/limits.md#two-kinds-of-numbers)). They depend on the machine: the numbers below are for one machine and are not a promise.
 

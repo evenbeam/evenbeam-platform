@@ -93,10 +93,10 @@ if curl -fsS --max-time 10 -c "$JAR" -H 'content-type: application/json' \
     "$BASE:8000/api/v1/auth/login" >/dev/null; then
   echo "✅ Studio admin sign-in"
   CSRF=$(awk '$6 == "studio_csrf" {print $7}' "$JAR")
-  if curl -fsS --max-time 10 -b "$JAR" "$BASE:8000/api/v1/models" | grep -q '"mock"'; then
+  if curl -fsS --max-time 10 -b "$JAR" "$BASE:8000/api/v1/models" | grep -q '"reachable":true'; then
     echo "✅ Studio reads the models of the gateway"
   else
-    echo "❌ Studio reads the models of the gateway -- GET /api/v1/models has no 'mock'"
+    echo "❌ Studio reads the models of the gateway -- GET /api/v1/models says that the gateway does not answer"
     FAILURES=$((FAILURES + 1))
   fi
   studio_post() {
