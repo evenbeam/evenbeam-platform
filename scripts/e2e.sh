@@ -202,7 +202,7 @@ spec() {
     return
   fi
   if [ ! -f "$UI_DIR/e2e/$name.spec.ts" ]; then
-    echo "No spec $name: use demo, acceptance, stage2, stage3, stage4, v11, flow, screenshots, clips or benchmark." >&2
+    echo "No spec $name: use demo, acceptance, stage2, stage3, stage4, v11, flow, journey, screenshots, clips or benchmark." >&2
     exit 2
   fi
   spec_model="$(spec_model "$name")"
@@ -238,7 +238,7 @@ case "$MODE" in
     echo "The test stack runs: http://localhost:5173. Next: make e2e-spec SPEC=demo"
     ;;
   spec)
-    [ $# -gt 0 ] || { echo "Give a spec: demo, acceptance, stage2, stage3, stage4, v11, flow, screenshots, clips or benchmark." >&2; exit 2; }
+    [ $# -gt 0 ] || { echo "Give a spec: demo, acceptance, stage2, stage3, stage4, v11, flow, journey, screenshots, clips or benchmark." >&2; exit 2; }
     curl -fsS -o /dev/null http://localhost:8000/health || { echo "No test stack runs: make e2e-up first." >&2; exit 2; }
     for name in "$@"; do spec "$name"; done
     report
@@ -252,7 +252,7 @@ case "$MODE" in
     trap - EXIT
     # The order matters: acceptance (M10), stage2 (N6) and stage3 (S5) read
     # the demo gates.
-    for name in demo acceptance stage2 stage3 stage4 v11 flow; do spec "$name"; done
+    for name in demo acceptance stage2 stage3 stage4 v11 flow journey; do spec "$name"; done
     [ "${E2E_SCREENSHOTS:-0}" = "1" ] && spec screenshots
     [ "${E2E_CLIPS:-0}" = "1" ] && spec clips
     [ "${E2E_BENCHMARK:-0}" = "1" ] && spec benchmark
