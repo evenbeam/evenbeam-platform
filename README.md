@@ -142,7 +142,7 @@ curl -s localhost:8080/v1/chat/completions -H "Authorization: Bearer $KEY" \
 
 ### Studio sign-in and secrets
 
-`make keys` also writes random secrets. No fixed password is in git.
+`make keys` also writes random secrets. No fixed password is in git. To change a secret: [docs/keys.md](docs/keys.md).
 
 | File | Contents |
 |---|---|

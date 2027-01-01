@@ -17,6 +17,7 @@ Version 1.0.1 has no release of its own: its changes are part of 1.1.0.
 - MLflow 3.19 (was 3.7). It changes its database at the first start, and MLflow 3.7 cannot read it after that: make a backup before the update. Valkey 8.1.13, Prometheus 3.13.7 and Grafana 12.4.18.
 
 ### Security
+- `gateway_keys.py --rotate <service>` changes one key without a stop. `docs/keys.md` says how to change every secret.
 - `make backup` makes an encrypted copy, and `make restore` refuses a changed one. Copies older than 30 days are deleted (`BACKUP_DAYS`).
 - The images are built from lock files with the hash of every package, and from base images with a fixed digest. Each image has a list of its packages (SBOM) and `/app/COMMITS` with the commit of every repository.
 - The labs, ChromaDB and Postgres have no port on the computer, and their networks have no way to the internet. For development: `docker-compose.dev-ports.yml`. For the GitHub reviews of the review lab: `docker-compose.github.yml`.

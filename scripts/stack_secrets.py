@@ -86,10 +86,23 @@ class StackSecretGenerator:
             path = self.output_dir / name
             if path.exists() and not force:
                 continue
-            path.write_text(render(db_password), encoding="utf-8")
+            text = render(db_password)
+            path.write_text(text + self._own_lines(path, text), encoding="utf-8")
             os.chmod(path, 0o600)
             written.append(name)
         return written
+
+    @staticmethod
+    def _own_lines(path: Path, text: str) -> str:
+        """The lines that the admin added to a file, e.g. GITHUB_TOKEN."""
+        if not path.exists():
+            return ""
+        known = {line.split("=", 1)[0] for line in text.splitlines()}
+        return "".join(
+            f"{line}\n"
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if "=" in line and line.split("=", 1)[0] not in known
+        )
 
     def _shared(self, name: str, setting: str, force: bool) -> str:
         """The password that the file holds already, else a new one."""

@@ -34,6 +34,9 @@ jobs:
       - name: Encrypted copies
         run: sh scripts/test_sealed_copy.sh
 
+      - name: Keys
+        run: python3 scripts/test_keys.py
+
       - name: Validate docker-compose.yml + CI override
         run: docker compose -f docker-compose.yml -f docker-compose.ci.yml config -q
 

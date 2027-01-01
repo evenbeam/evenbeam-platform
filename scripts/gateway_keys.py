@@ -6,11 +6,13 @@ Output (git-ignored):
 - ``gateway/keys/<service>.env``: ``LLM_API_KEY=<key>``; loaded by that service.
 - ``gateway/keys/admin.env``: the admin key for you (curl, model pulls).
 
-The script does nothing when ``keys.yaml`` exists. Use ``--force`` to rotate
-all keys, then restart the stack. Only the Python standard library is used,
+The script does nothing when ``keys.yaml`` exists. ``--rotate <service>``
+makes a new key for one service; the old one works for 24 more hours
+(``--hours``; 0: it stops now). ``--force`` makes all keys new at once. Restart
+the gateway and the service after both. Only the Python standard library is used,
 so the host needs no packages.
 
-Usage: ``python3 scripts/gateway_keys.py [--force]`` (``make keys``).
+Usage: ``python3 scripts/gateway_keys.py [--force | --rotate <service>]`` (``make keys``).
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ import hashlib
 import os
 import secrets
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 
@@ -34,6 +37,7 @@ class ServiceKey:
 class GatewayKeyGenerator:
     PREFIX = "llk_"
     HASH_SCHEME = "sha256:"
+    TIME = "%Y-%m-%dT%H:%M:%SZ"
     DEFAULT_DIR = Path(__file__).resolve().parent.parent / "gateway" / "keys"
     SERVICES = (
         ServiceKey("studio-core", "platform", "studio-core"),
@@ -56,8 +60,24 @@ class GatewayKeyGenerator:
     def main(cls) -> int:
         parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
         parser.add_argument("--force", action="store_true", help="rotate all keys")
+        parser.add_argument(
+            "--rotate",
+            choices=[service.name for service in cls.SERVICES],
+            help="a new key for one service",
+        )
+        parser.add_argument(
+            "--hours", type=int, default=24, help="how long its old key still works"
+        )
         args = parser.parse_args()
         generator = cls()
+        if args.rotate:
+            generator.rotate(args.rotate, args.hours)
+            print(
+                f"New key in {generator.output_dir / (args.rotate + '.env')}. "
+                f"The old one works for {args.hours} h. Now restart the gateway, "
+                "then the service."
+            )
+            return 0
         if generator.keys_file.exists() and not args.force:
             added = generator.add_missing()
             if added:
@@ -95,6 +115,28 @@ class GatewayKeyGenerator:
         if added:
             self.keys_file.write_text(text, encoding="utf-8")
         return added
+
+    def rotate(self, name: str, hours: int) -> None:
+        """A new key beside the old one, which gets an end. Keys that ended
+        before leave the file."""
+        now = datetime.now(timezone.utc)
+        end = (now + timedelta(hours=hours)).strftime(self.TIME)
+        head, *entries = self.keys_file.read_text(encoding="utf-8").split("  - name: ")
+        kept = []
+        for entry in entries:
+            lines = entry.rstrip("\n").split("\n")
+            ends = [line for line in lines if line.startswith("    expires_at: ")]
+            if ends and ends[0].split("'")[1] <= now.strftime(self.TIME):
+                continue
+            if lines[0] == name and not ends:
+                lines.append(f"    expires_at: '{end}'")
+            kept.append("\n".join(lines))
+        service = next(one for one in self.SERVICES if one.name == name)
+        raw = self.PREFIX + secrets.token_urlsafe(24)
+        new = "\n".join(self._yaml_entry(service, raw)).removeprefix("  - name: ")
+        text = head + "".join(f"  - name: {entry}\n" for entry in [*kept, new])
+        self.keys_file.write_text(text, encoding="utf-8")
+        self._write_env(service, raw)
 
     def _yaml_entry(self, service: ServiceKey, raw: str) -> list[str]:
         digest = self.HASH_SCHEME + hashlib.sha256(raw.encode()).hexdigest()
