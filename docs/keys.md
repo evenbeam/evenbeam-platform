@@ -10,10 +10,11 @@ new installation.
 | All gateway keys | `python3 scripts/gateway_keys.py --force`, then `make down` and `make up`. Each old key stops. | Short |
 | Key of a provider (Groq, Anthropic, ...) | Make a new key at the provider. Enter it in **Operate > Providers**. Delete the old one at the provider. | No |
 | Password of a user | The user changes it in the profile. An admin makes a link for a user who forgot it. | No |
-| Password of an admin who cannot sign in | `make admin-password NAME=admin`. This also turns off the two-step sign-in of the admin. | No |
+| Password of an admin who cannot sign in | `make admin-password NAME=admin`. This also turns off the two-step sign-in of the admin. `secrets/studio.env` has only the first password. | No |
 | API key of a person or a project | Make a second key, change your program, stop the first key. Give a key an end when you make it. | No |
 | Postgres superuser | `make postgres-password` | No |
-| Passwords of Valkey, studio, MLflow, Grafana | `python3 scripts/stack_secrets.py --force`, `make postgres-password`, then `make down` and `make up`. A password of an app user does not change. | Short |
+| Passwords of Valkey and of the databases | `python3 scripts/stack_secrets.py --force`, `make postgres-password`, then `make down` and `make up`. The passwords of the admin, of Grafana and of the webhook stay: they have their own lines here. | Short |
+| Password of Grafana | `docker compose exec grafana grafana cli admin reset-admin-password <new>`, then write it in `secrets/grafana.env`. | No |
 | GitHub webhook | Change `GITHUB_WEBHOOK_SECRET` in `secrets/review-lab.env` and in the repository on GitHub, then `docker compose up -d --force-recreate review-lab`. | Events in between fail. GitHub can send them again. |
 | GitHub token of the review lab | Make a new fine-grained token, change `GITHUB_TOKEN` in `secrets/review-lab.env`, recreate `review-lab`, delete the old token. | No |
 | Key of the backups | Move `secrets/data-keys/backup.key` to a safe place. The next `make backup` makes a new one. An old copy needs the old key. | No |

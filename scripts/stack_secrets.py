@@ -37,6 +37,14 @@ class StackSecretGenerator:
     DB_ROLE = "studio"
     DB_NAME = "studio"
     ADMIN = "admin"
+    # These are also in another place (the app, Grafana, GitHub), which a new
+    # line in a file does not change. ``--force`` keeps them: docs/keys.md.
+    ELSEWHERE = (
+        "STUDIO_ADMIN_USERNAME",
+        "STUDIO_ADMIN_PASSWORD",
+        "GF_SECURITY_ADMIN_PASSWORD",
+        "GITHUB_WEBHOOK_SECRET",
+    )
 
     def __init__(self, output_dir: Path = DEFAULT_DIR) -> None:
         self.output_dir = output_dir
@@ -86,11 +94,24 @@ class StackSecretGenerator:
             path = self.output_dir / name
             if path.exists() and not force:
                 continue
-            text = render(db_password)
+            text = self._keep_elsewhere(path, render(db_password))
             path.write_text(text + self._own_lines(path, text), encoding="utf-8")
             os.chmod(path, 0o600)
             written.append(name)
         return written
+
+    def _keep_elsewhere(self, path: Path, text: str) -> str:
+        """The new text, with the old value of each setting of ELSEWHERE."""
+        if not path.exists():
+            return text
+        old = {
+            line.split("=", 1)[0]: line
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line.split("=", 1)[0] in self.ELSEWHERE and line.split("=", 1)[-1]
+        }
+        return "".join(
+            f"{old.get(line.split('=', 1)[0], line)}\n" for line in text.splitlines()
+        )
 
     @staticmethod
     def _own_lines(path: Path, text: str) -> str:

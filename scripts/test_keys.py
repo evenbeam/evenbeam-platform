@@ -71,8 +71,21 @@ class StackSecretsTest(unittest.TestCase):
             StackSecretGenerator(Path(folder)).generate(force=True)
             after = path.read_text()
         self.assertIn("GITHUB_TOKEN=made-up\n", after)
-        self.assertNotIn(before, after)
+        # GitHub knows this one: only a person can change it on both sides.
+        self.assertIn(before, after)
         self.assertEqual(1, after.count("GITHUB_WEBHOOK_SECRET="))
+
+    def test_force_changes_what_only_the_stack_knows(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            files = StackSecretGenerator(Path(folder))
+            files.generate()
+            before = {path.name: path.read_text() for path in Path(folder).iterdir()}
+            files.generate(force=True)
+            after = {path.name: path.read_text() for path in Path(folder).iterdir()}
+        same = {name for name in before if before[name] == after[name]}
+        self.assertEqual({"grafana.env", "review-lab.env"}, same)
+        admin = re.search(r"STUDIO_ADMIN_PASSWORD=(.+)", before["studio.env"])[0]
+        self.assertIn(admin, after["studio.env"])
 
 
 if __name__ == "__main__":

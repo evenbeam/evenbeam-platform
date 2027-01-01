@@ -50,7 +50,7 @@ studio-db: keys
 # Set the random Postgres superuser password (secrets/postgres.env) in a
 # Postgres volume made with the old fixed password. Run once after an update.
 postgres-password: keys
-	docker compose up -d postgres
+	docker compose up -d --wait postgres
 	echo "ALTER ROLE mlflow PASSWORD :'pw';" | docker compose exec -T postgres sh -c 'psql -q -U mlflow -d mlflow -v pw="$$POSTGRES_PASSWORD"'
 
 # Pull the release images from GHCR (EVENBEAM_VERSION, default latest).

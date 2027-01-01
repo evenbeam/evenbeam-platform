@@ -35,6 +35,7 @@ Version 1.0.1 has no release of its own: its changes are part of 1.1.0.
 - `STUDIO_COOKIE_SECURE=true` for an installation behind HTTPS.
 
 ### Fixed
+- `stack_secrets.py --force` no longer writes a new admin, Grafana or webhook password into the files, because the other side keeps the old one. `make postgres-password` waits for the database.
 - After a restore, studio-core gets its rights on the database back when the schema was made again by hand. `make backup` names the folder that it made.
 - `make restore` on a new computer waits until Postgres has its databases.
 
