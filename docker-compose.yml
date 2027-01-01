@@ -434,6 +434,10 @@ services:
       retries: 40
     volumes:
       - pg_data:/var/lib/postgresql/data
+    # The image starts as root, gives the folder to "postgres" and becomes it.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: *no-new-rights
     restart: unless-stopped
     networks: [data_net]
 

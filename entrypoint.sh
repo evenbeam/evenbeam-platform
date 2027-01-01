@@ -7,9 +7,10 @@ set -eu
 
 USER_NAME=evenbeam
 if [ "$(id -u)" = 0 ]; then
-  # A volume of an earlier release belongs to root.
+  # A volume of an earlier release belongs to root. The disk of the image is
+  # read-only: /data is no volume of its own in every service.
   for folder in /data /data/*/; do
-    if [ -d "$folder" ] && [ "$(stat -c %U "$folder")" != "$USER_NAME" ]; then
+    if [ -w "$folder" ] && [ "$(stat -c %U "$folder")" != "$USER_NAME" ]; then
       chown -R "$USER_NAME:$USER_NAME" "$folder"
     fi
   done
