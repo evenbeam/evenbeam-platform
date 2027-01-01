@@ -160,10 +160,10 @@ The script writes only the files that do not exist. The service `postgres-roles`
 
 | Task | Command |
 |---|---|
-| Make a copy of the data | `make backup`. It writes the two databases and the uploaded files to `backups/<date>`. The key for the encrypted texts goes to `secrets/data-keys/`: keep it in another place than the copy. |
+| Make a copy of the data | `make backup`. It writes the two databases and the uploaded files to `backups/<date>`. The copy is encrypted. Its key is in `secrets/data-keys/`: keep that folder in another place than the copy, because without it nobody can open the copy. Copies older than 30 days are deleted (`BACKUP_DAYS`, 0 keeps them). |
 | Put a copy back | `make restore FROM=backups/<date>`, then `make up`. It asks first. |
 | Update to a new version | `make backup`, then `git pull`, then `make up`. studio-core changes its database tables at the start, and an older version cannot read them. The copy is the only way back. |
-| Go back to the old version | Get the old tag of this repository. Then `make restore FROM=backups/<date>` and `EVENBEAM_VERSION=<old version> make up`. |
+| Go back to the old version | A version before 1.1 cannot read an encrypted copy: first `sh scripts/backup.sh open backups/<date> backups/readable`, and use that folder. Get the old tag of this repository. Then `make restore FROM=backups/<date>` and `EVENBEAM_VERSION=<old version> make up`. |
 | Set a new password for an admin who cannot sign in | `make admin-password NAME=admin`. |
 | Stop the stack and keep the data | `make down`. |
 | Delete the stack and all its data | `make clean`. It asks first. |

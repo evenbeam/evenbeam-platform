@@ -3,6 +3,7 @@
 #
 # Usage: scripts/backup.sh save [folder]     default: backups/<date>
 #        scripts/backup.sh restore <folder>
+#        scripts/backup.sh open <folder> <new folder>   a readable copy
 #
 # A copy has the two databases (studio, mlflow), the uploaded files and what
 # the labs remember. The providers, their keys and the models that an admin
@@ -10,8 +11,12 @@
 # secrets/ and gateway/keys/ are not in it: keep them in a safe place, a
 # restore on another computer needs them. The key that opens the names, logs
 # and comments goes to secrets/data-keys/, never into the copy: who gets only
-# the copy cannot read them.
+# the copy cannot read them. The copy itself is encrypted too, with
+# secrets/data-keys/backup.key.
+#
+# BACKUP_DAYS (30): older copies in backups/ are deleted after a new one; 0: never.
 set -eu
+. "$(dirname "$0")/sealed_copy.sh"
 
 # Reads the files in the container that holds the volume.
 files() { docker compose run --rm --no-deps -T --entrypoint tar studio-core "$@"; }
@@ -131,13 +136,23 @@ save() {
     mv "$KEYS/new.gateway" "$KEYS/$gateway.gateway.tar.gz"
     echo "$gateway" > "$part/gateway.name"
   fi
+  seal_folder "$part"
   # The folder gets its name only when every file is complete.
   mv "$part" "$folder"
+  drop_old_copies "${BACKUP_DAYS:-30}"
   echo "Saved in $folder. Also keep secrets/ and gateway/keys/ in a safe place."
 }
 
 restore() {
   folder="$1"
+  # A copy of an older release is not encrypted.
+  if [ -e "$folder/sums" ] || [ -e "$folder/studio.dump.enc" ]; then
+    opened=$(mktemp -d)
+    trap 'rm -rf "$opened"' EXIT
+    trap 'exit 1' INT TERM
+    open_folder "$folder" "$opened" || { echo "Nothing was changed." >&2; exit 1; }
+    folder="$opened"
+  fi
   for name in studio.dump mlflow.dump uploads.tar.gz; do
     if [ ! -s "$folder/$name" ]; then
       echo "$folder/$name is missing or empty. Nothing was changed." >&2
@@ -153,7 +168,7 @@ restore() {
     exit 1
   fi
   if [ "${CONFIRM:-}" != "yes" ]; then
-    printf 'This replaces the agents, gates, users and files of this stack with %s.\nType "restore" to go on: ' "$folder"
+    printf 'This replaces the agents, gates, users and files of this stack with %s.\nType "restore" to go on: ' "$1"
     read -r answer
     [ "$answer" = "restore" ] || { echo "Nothing was changed."; exit 1; }
   fi
@@ -172,7 +187,7 @@ restore() {
   if [ -s "$folder/gateway.name" ]; then
     restore_volume gateway_state "$KEYS/$(cat "$folder/gateway.name").gateway.tar.gz"
   fi
-  echo "Restored from $folder. Start the stack: make up"
+  echo "Restored from $1. Start the stack: make up"
 }
 
 case "${1:-}" in
@@ -181,5 +196,12 @@ case "${1:-}" in
     [ -n "${2:-}" ] || { echo "Usage: scripts/backup.sh restore <folder>" >&2; exit 2; }
     restore "$2"
     ;;
-  *) echo "Usage: scripts/backup.sh save [folder] | restore <folder>" >&2; exit 2 ;;
+  open)
+    # For a version before 1.1: it cannot read an encrypted copy.
+    [ -n "${3:-}" ] && [ ! -e "$3" ] || { echo "Usage: scripts/backup.sh open <folder> <new folder>" >&2; exit 2; }
+    (umask 077 && mkdir -p "$3")
+    open_folder "$2" "$3" || { rmdir "$3"; exit 1; }
+    echo "$3 is readable for everybody who gets it. Delete it after use."
+    ;;
+  *) echo "Usage: scripts/backup.sh save [folder] | restore <folder> | open <folder> <new folder>" >&2; exit 2 ;;
 esac
