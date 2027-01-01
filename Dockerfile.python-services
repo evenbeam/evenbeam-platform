@@ -118,7 +118,8 @@ ENV ANONYMIZED_TELEMETRY=false \
     DEEPEVAL_TELEMETRY_OPT_OUT=YES \
     POSTHOG_DISABLED=1 \
     DO_NOT_TRACK=1 \
-    MLFLOW_DISABLE_TELEMETRY=true
+    MLFLOW_DISABLE_TELEMETRY=true \
+    ORT_DISABLE_TELEMETRY=1
 # The default embedding model of ChromaDB (all-MiniLM-L6-v2, ONNX) goes
 # into the image. Without it, rag-lab and memory-lab download it from S3 at
 # the first call, which fails on a stack without internet access.
