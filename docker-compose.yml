@@ -85,6 +85,8 @@ services:
     volumes:
       - ollama_data:/root/.ollama
     restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: *no-new-rights
     deploy:
       resources:
         reservations:
