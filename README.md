@@ -18,6 +18,8 @@ _Formerly LLMOps Studio._
 > Read [docs/limits.md](docs/limits.md) before you use the platform for a decision: what v1 does not do, and what its numbers do not show.
 >
 > Before you put personal data in it: [docs/personal-data.md](docs/personal-data.md) (KVKK and GDPR).
+>
+> What we tested for security, and what not: [docs/security-tests.md](docs/security-tests.md).
 
 ## Contents
 
