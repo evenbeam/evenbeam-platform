@@ -37,6 +37,14 @@ jobs:
       - name: Validate docker-compose.host-ollama.yml override
         run: docker compose -f docker-compose.yml -f docker-compose.host-ollama.yml config -q
 
+      - name: Validate the other overrides
+        env:
+          EVENBEAM_HOST: evenbeam.example.com
+        run: |
+          for name in dev-ports github tls groq; do
+            docker compose -f docker-compose.yml -f "docker-compose.$name.yml" config -q
+          done
+
       - name: Validate docker-compose.egress-test.yml override
         run: docker compose -f docker-compose.yml -f docker-compose.egress-test.yml config -q
 
@@ -71,8 +79,7 @@ jobs:
           for i in $(seq 1 30); do
             if curl -sf http://localhost:8000/health >/dev/null \
               && curl -sf http://localhost:8080/health >/dev/null \
-              && curl -sf http://localhost:5000/health >/dev/null \
-              && curl -sf http://localhost:8088/api/v1/heartbeat >/dev/null; then
+              && curl -sf http://localhost:5000/health >/dev/null; then
               echo "Stack is up."
               exit 0
             fi
@@ -90,7 +97,7 @@ jobs:
             echo "===== $svc ====="
             docker compose -f docker-compose.yml -f docker-compose.ci.yml logs --tail=60 "$svc" || true
           done
-          for url in http://localhost:8000/health http://localhost:5000/health http://localhost:8088/api/v1/heartbeat; do
+          for url in http://localhost:8000/health http://localhost:5000/health; do
             echo "$url -> $(curl -s -o /dev/null -w '%{http_code}' "$url")"
           done
 

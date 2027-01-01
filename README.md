@@ -41,7 +41,7 @@ flowchart LR
     Core --> VK[("Valkey")]
     VK --> W["studio-worker xN"]
     Beat["studio-beat<br/>nightly check, reaper"] --> VK
-    Core -->|HTTP| Labs["labs :8002-8006<br/>rag, prompt, schema, review, memory"]
+    Core -->|HTTP| Labs["labs (no host port)<br/>rag, prompt, schema, review, memory"]
     W -->|HTTP| Labs
     W --> GW["evenbeam-gateway :8080<br/>keys, limits, egress, metrics"]
     Labs --> GW
@@ -87,22 +87,31 @@ The README and the `.env.example` of each lab use these values.
 | LLM Gateway | `8080` | `8080` | Single entry point for LLM calls: keys, limits, egress, metrics |
 | Ollama | `11435` | `11434` | LLM inference (GGUF models); labs reach it only through the gateway |
 | Valkey | — | `6379` | Gateway limits (db 0); Celery queue and run events of studio (db 1). Internal only |
-| ChromaDB | `8088` | `8000` | Vector store |
+| ChromaDB | none | `8000` | Vector store |
 | MLflow | `5000` | `5000` | Experiment/run tracking |
 | Studio Core API | `8000` | `8000` | API, sign-in, agent registry, release gates |
 | Studio worker | — | — | Celery worker: executes workflow and gate runs (scale with `--scale studio-worker=N`) |
 | Studio beat | — | — | Celery beat: nightly gates of production versions, reaper of lost runs |
 | Studio UI | `5173` | `80` (nginx) | React Flow canvas |
-| RAG Benchmark Lab | `8002` | `8000` | Chunking/model grid search |
-| PromptOps Lab | `8003` | `8000` | Prompt A/B regression |
-| Schema Lab | `8004` | `8000` | Structured extraction |
-| Review Lab | `8005` | `8000` | Code review: analyzers and one model call |
-| Memory Lab | `8006` | `8000` | Conversational memory |
-| Postgres | `127.0.0.1:5432` | `5432` | MLflow backend and the `studio` database (only this host can connect) |
+| RAG Benchmark Lab | none | `8000` | Chunking/model grid search |
+| PromptOps Lab | none | `8000` | Prompt A/B regression |
+| Schema Lab | none | `8000` | Structured extraction |
+| Review Lab | none | `8000` | Code review: analyzers and one model call |
+| Memory Lab | none | `8000` | Conversational memory |
+| Postgres | none | `5432` | The `studio` and `mlflow` databases, each with a role of its own |
 | Prometheus *(optional)* | `9090` | `9090` | Metrics collection |
 | Grafana | `3001` | `3000` | Dashboards |
 
-Ollama, ChromaDB, MLflow, the labs, Prometheus and Grafana have no sign-in or a weak one, so their ports listen only on `127.0.0.1`. A direct call to a lab or to Ollama does not go through the role, provider and egress checks. `DEV_PORTS_BIND=0.0.0.0` opens them to the network; do not use it on a shared network. The gateway, studio-core and the UI listen on all interfaces.
+The labs, ChromaDB and Postgres have no port on your computer, and their networks have no way to the internet. The app calls the labs after its own checks. `docker-compose.dev-ports.yml` opens these ports for development, on `127.0.0.1` only. Ollama, MLflow, Prometheus and Grafana listen only on `127.0.0.1`, because they have no sign-in or a weak one.
+
+| File for a special case | What it does |
+|---|---|
+| `docker-compose.tls.yml` | HTTPS with Caddy, for a server that other people open. Set `EVENBEAM_HOST`. |
+| `docker-compose.github.yml` | The review lab gets a way to GitHub, for reviews of pull requests. |
+| `docker-compose.dev-ports.yml` | Ports for the labs, ChromaDB and Postgres on this computer. |
+| `docker-compose.egress-test.yml` | No service has a way to the internet. |
+
+An Ollama outside this stack must be version 0.35.0 or later. Set `OLLAMA_NO_CLOUD=1` for it, so that no model sends text to ollama.com.
 
 ## Quick start
 
@@ -138,13 +147,14 @@ curl -s localhost:8080/v1/chat/completions -H "Authorization: Bearer $KEY" \
 | File | Contents |
 |---|---|
 | `secrets/studio.env` | The database URL of studio-core and its workers. The first studio admin: user `admin`, password in `STUDIO_ADMIN_PASSWORD`. |
-| `secrets/postgres.env` | The password of the Postgres superuser (`mlflow`), for Postgres and MLflow. |
-| `secrets/postgres-studio.env` | The password of the `studio` database role. |
+| `secrets/postgres.env` | The password of the Postgres superuser (`mlflow`). Only Postgres and the service that makes the roles use it. |
+| `secrets/postgres-studio.env`, `secrets/postgres-mlflow.env` | The passwords of the database roles of studio-core and MLflow. |
+| `secrets/valkey*.env` | The password of Valkey, and its address for the gateway and studio-core. |
 | `secrets/grafana.env` | The password of the Grafana user `admin`. |
 | `secrets/review-lab.env` | The GitHub webhook secret of review-lab. |
 | `gateway/keys/studio-admin.env` | The gateway admin key of studio-core, for the Providers page (key status, egress allowlist). `make keys` adds it to an existing key set and does not change the other keys. |
 
-The script writes only the files that do not exist. Postgres creates the `studio` database when its volume is new. A Postgres volume from before v1.0.0 has the old fixed superuser password: run `make postgres-password` one time. If the volume is older than the `studio` database, run `make studio-db` one time.
+The script writes only the files that do not exist. The service `postgres-roles` makes the databases and roles at each start, also in a volume of an older version. A Postgres volume from before v1.0.0 has the old fixed superuser password: run `make postgres-password` one time.
 
 ### Backup and update
 

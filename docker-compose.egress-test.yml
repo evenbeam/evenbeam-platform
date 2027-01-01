@@ -1,12 +1,17 @@
-# Egress test override: the stack network has no route to the internet.
+# The closed stack: no service has a way to the internet.
 #
-# Docker gives an `internal: true` network no external gateway, so no
-# container can open a connection outside the host. scripts/egress_test.sh
-# starts the stack with this override and checks that every service still
-# operates. This is the evidence for the claim "no data leaves the host".
+# Docker gives an `internal: true` network no gateway to the outside, so a
+# container on it cannot open a connection, whatever its settings say. The
+# normal stack closes the networks of the labs and the data in this way; this
+# file closes the others too. scripts/egress_test.sh uses it for the proof of
+# the claim "no data leaves the host".
 #
-# Host ports do not operate on an internal network; the test runs its
-# checks inside the containers (docker compose exec).
+# Host ports do not operate on an internal network; the test runs its checks
+# inside the containers (docker compose exec).
 networks:
   evenbeam_net:
+    internal: true
+  models_net:
+    internal: true
+  tools_net:
     internal: true

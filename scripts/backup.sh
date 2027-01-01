@@ -100,7 +100,11 @@ start_postgres() {
     [ "$tries" -lt 60 ] || { echo "Postgres does not answer." >&2; exit 1; }
     sleep 1
   done
+  roles
 }
+
+# The roles and the studio database; the tables of an old copy get their owner.
+roles() { docker compose run --rm -T postgres-roles > /dev/null; }
 
 save() {
   folder="$1"
@@ -159,6 +163,7 @@ restore() {
   for name in studio mlflow; do
     database pg_restore -U mlflow --clean --if-exists --single-transaction --exit-on-error -d "$name" < "$folder/$name.dump"
   done
+  roles
   put_files -xzf - -C /data/uploads < "$folder/uploads.tar.gz"
   restore_key "$folder"
   for name in $LAB_VOLUMES; do

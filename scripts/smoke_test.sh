@@ -21,6 +21,20 @@ check_if() {
   if running "$service"; then check "$@"; else echo "➖ $1 -- not started (skipped)"; fi
 }
 
+# The labs, ChromaDB and the databases have no port on this computer: a
+# container of their network asks them.
+check_inside() {
+  local from="$1" service="$2" name="$3" url="$4"
+  if ! running "$service"; then echo "➖ $name -- not started (skipped)"; return; fi
+  if docker compose exec -T "$from" python -c \
+      "import sys, urllib.request as r; sys.exit(r.urlopen('$url', timeout=5).status != 200)" 2>/dev/null; then
+    echo "✅ $name"
+  else
+    echo "❌ $name -- $from cannot reach $url"
+    FAILURES=$((FAILURES + 1))
+  fi
+}
+
 check() {
   local name="$1"
   local url="$2"
@@ -47,7 +61,9 @@ check() {
 
 echo "== Core infrastructure =="
 check_if ollama   "Ollama"   "$BASE:11435/api/tags"
-check_if chromadb "ChromaDB" "$BASE:8088/api/v1/heartbeat"
+CHROMA_LAB=rag-lab
+running rag-lab || CHROMA_LAB=memory-lab
+check_inside "$CHROMA_LAB" chromadb "ChromaDB" "http://chromadb:8000/api/v1/heartbeat"
 check_if mlflow   "MLflow"   "$BASE:5000/health"
 
 echo
@@ -76,12 +92,33 @@ fi
 echo
 echo "== Python services (health endpoints) =="
 check "Studio Core"    "$BASE:8000/health" "healthy"
-check_if rag-lab       "RAG Lab"       "$BASE:8002/health" "healthy"
-check_if promptops-lab "PromptOps Lab" "$BASE:8003/health" "healthy"
-check_if schema-lab    "Schema Lab"    "$BASE:8004/health" "healthy"
-check_if review-lab    "Review Lab"    "$BASE:8005/health" "healthy"
-check_if memory-lab    "Memory Lab"    "$BASE:8006/health" "healthy"
+check_inside studio-core rag-lab "RAG Lab" "http://rag-lab:8000/health"
+check_inside studio-core promptops-lab "PromptOps Lab" "http://promptops-lab:8000/health"
+check_inside studio-core schema-lab "Schema Lab" "http://schema-lab:8000/health"
+check_inside studio-core review-lab "Review Lab" "http://review-lab:8000/health"
+check_inside studio-core memory-lab "Memory Lab" "http://memory-lab:8000/health"
 
+
+echo
+echo "== Closed networks =="
+# A connection that must not open: the check passes when it fails.
+closed() {
+  local from="$1" name="$2" host="$3" port="$4"
+  running "$from" || return 0
+  if docker compose exec -T "$from" python -c \
+      "import socket; socket.create_connection(('$host', $port), timeout=4)" 2>/dev/null; then
+    echo "❌ $name -- $from reached $host:$port"
+    FAILURES=$((FAILURES + 1))
+  else
+    echo "✅ $name"
+  fi
+}
+for lab in rag-lab promptops-lab schema-lab review-lab memory-lab; do
+  closed "$lab" "$lab has no way to the internet" 1.1.1.1 443
+  closed "$lab" "$lab does not reach the database" postgres 5432
+done
+closed studio-core "studio-core does not reach ChromaDB" chromadb 8000
+closed gateway "The gateway does not reach the database" postgres 5432
 
 echo
 echo "== Studio release gate (studio-core, Postgres, Valkey, Celery worker, gateway) =="

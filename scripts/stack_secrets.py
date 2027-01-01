@@ -3,9 +3,12 @@
 Output (git-ignored), each file mode 600:
 
 - ``secrets/postgres.env``: the password of the Postgres superuser
-  (``mlflow``), for Postgres and the MLflow server.
+  (``mlflow``). Only Postgres and the service postgres-roles get it.
 - ``secrets/postgres-studio.env``: the password of the ``studio`` database
-  role, for the Postgres init script.
+  role, for the service postgres-roles.
+- ``secrets/postgres-mlflow.env``: the same for the role of MLflow.
+- ``secrets/valkey.env``, ``valkey-gateway.env``, ``valkey-studio.env``: the
+  password of Valkey, and the addresses with it for its two users.
 - ``secrets/studio.env``: the database URL of studio-core and its workers,
   and the first platform admin (``admin`` with a random password).
 - ``secrets/review-lab.env``: the GitHub webhook secret of review-lab.
@@ -13,9 +16,10 @@ Output (git-ignored), each file mode 600:
 
 The script writes only the files that do not exist, so a restart keeps the
 same passwords. A Postgres volume made before ``secrets/postgres.env``
-existed still has the old password: run ``make postgres-password`` once. ``--force`` makes new ones; then recreate the studio database
-role (``make studio-db``) and restart the stack. Only the Python standard
-library is used, so the host needs no packages.
+existed still has the old password: run ``make postgres-password`` once.
+``--force`` makes new ones: then run ``make postgres-password`` and restart
+the stack. Only the Python standard library is used, so the host needs no
+packages.
 
 Usage: ``python3 scripts/stack_secrets.py [--force]`` (``make keys``).
 """
@@ -36,10 +40,15 @@ class StackSecretGenerator:
 
     def __init__(self, output_dir: Path = DEFAULT_DIR) -> None:
         self.output_dir = output_dir
+        self.valkey_password = ""
         self.files = {
             "postgres.env": self._postgres_admin,
             "postgres-studio.env": self._postgres,
+            "postgres-mlflow.env": self._postgres_mlflow,
             "studio.env": self._studio,
+            "valkey.env": self._valkey,
+            "valkey-gateway.env": self._valkey_gateway,
+            "valkey-studio.env": self._valkey_studio,
             "review-lab.env": self._review_lab,
             "grafana.env": self._grafana,
         }
@@ -69,9 +78,9 @@ class StackSecretGenerator:
         self.output_dir.mkdir(parents=True, exist_ok=True)
         # The studio role and studio-core share one password: keep the one
         # that exists unless all files are new.
-        db_password = (None if force else self._existing_db_password()) or (
-            secrets.token_urlsafe(24)
-        )
+        db_password = self._shared("postgres-studio.env", "STUDIO_DB_PASSWORD", force)
+        # Valkey and its two users share one password too.
+        self.valkey_password = self._shared("valkey.env", "VALKEY_PASSWORD", force)
         written = []
         for name, render in self.files.items():
             path = self.output_dir / name
@@ -82,14 +91,14 @@ class StackSecretGenerator:
             written.append(name)
         return written
 
-    def _existing_db_password(self) -> str | None:
-        path = self.output_dir / "postgres-studio.env"
-        if not path.exists():
-            return None
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if line.startswith("STUDIO_DB_PASSWORD="):
-                return line.split("=", 1)[1]
-        return None
+    def _shared(self, name: str, setting: str, force: bool) -> str:
+        """The password that the file holds already, else a new one."""
+        path = self.output_dir / name
+        if path.exists() and not force:
+            for line in path.read_text(encoding="utf-8").splitlines():
+                if line.startswith(f"{setting}="):
+                    return line.split("=", 1)[1]
+        return secrets.token_urlsafe(24)
 
     def _postgres_admin(self, _: str) -> str:
         return f"POSTGRES_PASSWORD={secrets.token_urlsafe(24)}\n"
@@ -99,6 +108,18 @@ class StackSecretGenerator:
 
     def _postgres(self, db_password: str) -> str:
         return f"STUDIO_DB_PASSWORD={db_password}\n"
+
+    def _postgres_mlflow(self, _: str) -> str:
+        return f"MLFLOW_DB_PASSWORD={secrets.token_urlsafe(24)}\n"
+
+    def _valkey(self, _: str) -> str:
+        return f"VALKEY_PASSWORD={self.valkey_password}\n"
+
+    def _valkey_gateway(self, _: str) -> str:
+        return f"VALKEY_URL=redis://:{self.valkey_password}@valkey:6379/0\n"
+
+    def _valkey_studio(self, _: str) -> str:
+        return f"VALKEY_URL=redis://:{self.valkey_password}@valkey:6379/1\n"
 
     def _studio(self, db_password: str) -> str:
         url = (

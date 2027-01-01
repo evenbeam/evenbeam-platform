@@ -1,0 +1,22 @@
+# Reviews of GitHub pull requests by the review lab.
+#
+# The labs have no way to the internet. This file gives one to the review lab
+# only, and opens its port for the webhook of GitHub:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.github.yml up -d
+#
+# secrets/review-lab.env holds GITHUB_WEBHOOK_SECRET (make keys wrote it).
+# Add a line GITHUB_TOKEN=... with a fine-grained token: one repository,
+# "Pull requests: read and write", nothing else, and a short life.
+#
+# Put a proxy with HTTPS in front of the port and let only
+# /webhook/github through. GITHUB_BIND=0.0.0.0 opens the port to others.
+
+services:
+  review-lab:
+    networks: [labs_net, github_net]
+    ports:
+      - "${GITHUB_BIND:-127.0.0.1}:8005:8000"
+
+networks:
+  github_net:

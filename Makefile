@@ -42,11 +42,10 @@ keys:
 	python3 scripts/gateway_keys.py
 	python3 scripts/stack_secrets.py
 
-# Create the studio database and role in a Postgres volume that existed
-# before studio-core used Postgres (a new volume gets them at first start)
+# Create the databases and roles of studio-core and MLflow, and set their
+# passwords to those in secrets/. `make up` does this too.
 studio-db: keys
-	docker compose up -d postgres
-	docker compose exec -T postgres sh /docker-entrypoint-initdb.d/10-studio.sh
+	docker compose run --rm -T postgres-roles
 
 # Set the random Postgres superuser password (secrets/postgres.env) in a
 # Postgres volume made with the old fixed password. Run once after an update.

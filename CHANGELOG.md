@@ -17,6 +17,12 @@ Version 1.0.1 has no release of its own: its changes are part of 1.1.0.
 - MLflow 3.19 (was 3.7). It changes its database at the first start, and MLflow 3.7 cannot read it after that: make a backup before the update. Valkey 8.1.13, Prometheus 3.13.7 and Grafana 12.4.18.
 
 ### Security
+- The labs, ChromaDB and Postgres have no port on the computer, and their networks have no way to the internet. For development: `docker-compose.dev-ports.yml`. For the GitHub reviews of the review lab: `docker-compose.github.yml`.
+- studio-core and MLflow have a database role of their own, each for its own database only. No service uses the superuser. `make up` changes an older installation by itself.
+- Valkey has a password (`make keys`).
+- `docker-compose.tls.yml`: HTTPS with Caddy.
+- Ollama 0.40.26 (was 0.32.0), without its cloud models.
+- A limit for the memory and the processes of each Python service (`SERVICE_MEMORY`, default 2g).
 - The Python services run as the user `evenbeam`, not as root, and cannot change their packages. The gateway, the UI and the Python services have only the Linux rights that they need.
 - `make backup` puts the key of the encrypted texts in `secrets/data-keys/`, not in the copy.
 - `STUDIO_COOKIE_SECURE=true` for an installation behind HTTPS.

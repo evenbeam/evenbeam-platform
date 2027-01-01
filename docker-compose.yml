@@ -51,14 +51,17 @@ x-python-service: &python-service
     - "host.docker.internal:host-gateway"
   depends_on:
     - gateway
-  networks:
-    - evenbeam_net
+  # One service cannot take the memory or the processes of the computer.
+  mem_limit: ${SERVICE_MEMORY:-2g}
+  pids_limit: 512
 
 # A lab: scripts/lab_switch.py runs in front of it, so an admin can turn it
-# on and off in the app (Operate, Labs) without Docker. Its port 8010 is
-# only on the network of the stack.
+# on and off in the app (Operate, Labs) without Docker.
+# A lab has no sign-in, so it has no port on this computer: studio-core
+# calls it after its own checks (docker-compose.dev-ports.yml opens ports).
 x-lab: &lab
   <<: *python-service
+  networks: [labs_net]
   entrypoint: ["/entrypoint.sh", "python", "/lab_switch.py"]
 
 services:
@@ -67,10 +70,14 @@ services:
   # ==========================================
   ollama:
     profiles: [ollama]
-    image: ollama/ollama:0.32.0
+    image: ollama/ollama:0.40.26
     container_name: evenbeam_ollama
     ports:
       - "${DEV_PORTS_BIND:-127.0.0.1}:11435:11434"
+    environment:
+      # A cloud model sends its text to ollama.com. The gateway refuses it
+      # too, for an Ollama outside this stack.
+      - OLLAMA_NO_CLOUD=1
     volumes:
       - ollama_data:/root/.ollama
     restart: unless-stopped
@@ -81,8 +88,7 @@ services:
             - driver: nvidia
               count: all
               capabilities: [gpu]
-    networks:
-      - evenbeam_net
+    networks: [models_net]
 
   # Every LLM call of the stack goes through the gateway: API keys, rate and
   # token limits, egress control and p50/p95 metrics per service.
@@ -92,6 +98,8 @@ services:
       context: https://github.com/evenbeam/evenbeam-gateway.git#${GATEWAY_REF:-main}
     image: ${GATEWAY_IMAGE:-ghcr.io/evenbeam/evenbeam-gateway:${EVENBEAM_VERSION:-${LLMOPS_VERSION:-latest}}}
     container_name: evenbeam_gateway
+    # VALKEY_URL with its password (make keys).
+    env_file: secrets/valkey-gateway.env
     # Only this computer. API_BIND=0.0.0.0: other computers too.
     ports:
       - "${API_BIND:-127.0.0.1}:8080:8080"
@@ -107,7 +115,6 @@ services:
       - EGRESS_MODE=${EGRESS_MODE:-local-only}
       # true: nobody can change the egress mode in the app.
       - EGRESS_LOCKED=${EGRESS_LOCKED:-false}
-      - VALKEY_URL=redis://valkey:6379/0
       - GROQ_API_KEY=${GROQ_API_KEY:-}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
     volumes:
@@ -123,35 +130,44 @@ services:
       valkey:
         condition: service_started
     restart: unless-stopped
-    networks:
-      - evenbeam_net
+    networks: [evenbeam_net, labs_net, queue_net, models_net]
 
-  # Valkey (BSD-3, Redis-protocol compatible): shared rate-limit and token
-  # counters for the gateway. No host port.
+  # Valkey (BSD-3, Redis-protocol compatible): the counters of the gateway
+  # and the queue of studio-core. No host port; a password (make keys).
   valkey:
     image: valkey/valkey:8.1.13-alpine
     container_name: evenbeam_valkey
-    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    env_file: secrets/valkey.env
+    command:
+      - sh
+      - -c
+      - exec valkey-server --save "" --appendonly no --requirepass "$$VALKEY_PASSWORD"
+    user: valkey
+    cap_drop: [ALL]
+    security_opt: *no-new-rights
+    mem_limit: 512m
     restart: unless-stopped
-    networks:
-      - evenbeam_net
+    networks: [queue_net]
 
   chromadb:
     profiles: [lab-rag, lab-memory]
     image: chromadb/chroma:0.5.3
     container_name: evenbeam_chroma
-    ports:
-      - "${DEV_PORTS_BIND:-127.0.0.1}:8088:8000"
+    # Chroma has no sign-in, and known holes without a fixed release. Only
+    # the two labs that use it are on its network, and it has no internet.
     environment:
       - IS_PERSISTENT=TRUE
       - PERSIST_DIRECTORY=/chroma/chroma
-      - ALLOW_RESET=TRUE
+      - ALLOW_RESET=FALSE
       - ANONYMIZED_TELEMETRY=FALSE
     volumes:
       - chroma_data:/chroma/chroma
+    cap_drop: [ALL]
+    security_opt: *no-new-rights
+    mem_limit: 2g
+    pids_limit: 512
     restart: unless-stopped
-    networks:
-      - evenbeam_net
+    networks: [vectors_net]
 
   mlflow:
     profiles: [mlflow]
@@ -160,15 +176,15 @@ services:
     container_name: evenbeam_mlflow
     ports:
       - "${DEV_PORTS_BIND:-127.0.0.1}:5000:5000"
-    # POSTGRES_PASSWORD comes from secrets/postgres.env (make keys).
-    env_file: secrets/postgres.env
+    # MLFLOW_DB_PASSWORD (make keys): a role that owns its own tables only.
+    env_file: secrets/postgres-mlflow.env
     command:
       - sh
       - -c
       - >-
-        mlflow db upgrade "postgresql+psycopg2://mlflow:$${POSTGRES_PASSWORD}@postgres:5432/mlflow" &&
+        mlflow db upgrade "postgresql+psycopg2://mlflow_app:$${MLFLOW_DB_PASSWORD}@postgres:5432/mlflow" &&
         exec mlflow server --workers 1
-        --backend-store-uri "postgresql+psycopg2://mlflow:$${POSTGRES_PASSWORD}@postgres:5432/mlflow"
+        --backend-store-uri "postgresql+psycopg2://mlflow_app:$${MLFLOW_DB_PASSWORD}@postgres:5432/mlflow"
         --default-artifact-root /mlflow/artifacts
         --host 0.0.0.0
         --port 5000
@@ -189,10 +205,10 @@ services:
     cap_drop: [ALL]
     security_opt: *no-new-rights
     depends_on:
-      - postgres
+      postgres-roles:
+        condition: service_completed_successfully
     restart: unless-stopped
-    networks:
-      - evenbeam_net
+    networks: [labs_net, data_net, tools_net]
 
   # ==========================================
   # 2. PYTHON SERVICES -- ONE SHARED IMAGE
@@ -204,7 +220,10 @@ services:
     env_file: &studio-env
       - gateway/keys/studio-core.env
       - secrets/studio.env
+      # VALKEY_URL with its password.
+      - secrets/valkey-studio.env
     container_name: evenbeam_studio_core
+    networks: &studio-networks [evenbeam_net, labs_net, data_net, queue_net]
     environment: &studio-environment
       - APP_MODULE=evenbeam.app:app
       - FORWARDED_ALLOW_IPS=${STUDIO_UI_IP:-172.28.0.10}
@@ -225,7 +244,6 @@ services:
       - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-}
       # true behind HTTPS: the browser then sends the cookies only over TLS.
       - STUDIO_COOKIE_SECURE=${STUDIO_COOKIE_SECURE:-false}
-      - VALKEY_URL=redis://valkey:6379/1
       - MLFLOW_TRACKING_URI=${STACK_MLFLOW_URI:-http://mlflow:5000}
       - CHROMA_HOST=chromadb
       - CHROMA_PORT=8000
@@ -243,8 +261,8 @@ services:
     depends_on:
       gateway:
         condition: service_started
-      postgres:
-        condition: service_started
+      postgres-roles:
+        condition: service_completed_successfully
       valkey:
         condition: service_started
       mlflow:
@@ -256,6 +274,7 @@ services:
   # so more workers do not overload one GPU.
   studio-worker:
     <<: *python-service
+    networks: *studio-networks
     env_file: *studio-env
     environment: *studio-environment
     volumes:
@@ -269,6 +288,7 @@ services:
   # runs whose worker died. Run exactly one.
   studio-beat:
     <<: *python-service
+    networks: *studio-networks
     env_file: *studio-env
     environment: *studio-environment
     volumes:
@@ -284,6 +304,7 @@ services:
     <<: *lab
     env_file: gateway/keys/rag-lab.env
     container_name: evenbeam_rag_lab
+    networks: [labs_net, vectors_net]
     environment:
       - APP_MODULE=rag_benchmark_lab.api:app
       - OLLAMA_HOST=http://gateway:8080
@@ -294,8 +315,6 @@ services:
       - CHROMA_PORT=8000
     volumes:
       - ./scripts/lab_switch.py:/lab_switch.py:ro
-    ports:
-      - "${DEV_PORTS_BIND:-127.0.0.1}:8002:8000"
 
   promptops-lab:
     profiles: [lab-prompt]
@@ -313,8 +332,6 @@ services:
     volumes:
       - promptops_data:/data
       - ./scripts/lab_switch.py:/lab_switch.py:ro
-    ports:
-      - "${DEV_PORTS_BIND:-127.0.0.1}:8003:8000"
 
   schema-lab:
     profiles: [lab-schema]
@@ -329,8 +346,6 @@ services:
       - MLFLOW_TRACKING_URI=${STACK_MLFLOW_URI:-http://mlflow:5000}
     volumes:
       - ./scripts/lab_switch.py:/lab_switch.py:ro
-    ports:
-      - "${DEV_PORTS_BIND:-127.0.0.1}:8004:8000"
 
   review-lab:
     profiles: [lab-review]
@@ -346,14 +361,13 @@ services:
       - OLLAMA_DEFAULT_MODEL=${DEMO_MODEL:-llama3.2:3b}
     volumes:
       - ./scripts/lab_switch.py:/lab_switch.py:ro
-    ports:
-      - "${DEV_PORTS_BIND:-127.0.0.1}:8005:8000"
 
   memory-lab:
     profiles: [lab-memory]
     <<: *lab
     env_file: gateway/keys/memory-lab.env
     container_name: evenbeam_memory_lab
+    networks: [labs_net, vectors_net]
     environment:
       - APP_MODULE=memory_lab.api:app
       - OLLAMA_HOST=http://gateway:8080
@@ -366,8 +380,6 @@ services:
     volumes:
       - memory_data:/data
       - ./scripts/lab_switch.py:/lab_switch.py:ro
-    ports:
-      - "${DEV_PORTS_BIND:-127.0.0.1}:8006:8000"
 
   # ==========================================
   # 3. UI -- SEPARATE IMAGE, PULLED FROM ITS OWN REPO
@@ -403,24 +415,42 @@ services:
   postgres:
     image: postgres:15-alpine
     container_name: evenbeam_postgres
-    # Only this host can connect; containers use the network.
-    ports:
-      - "127.0.0.1:5432:5432"
     environment:
       - POSTGRES_USER=mlflow
       - POSTGRES_DB=mlflow
-    # POSTGRES_PASSWORD (random, make keys) and STUDIO_DB_PASSWORD for the
-    # init script that creates the studio database (postgres/init, runs on
-    # a new volume).
+    # The superuser (random password, make keys). No service uses it: see
+    # postgres-roles.
+    env_file: secrets/postgres.env
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-U", "mlflow"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    networks: [data_net]
+
+  # Gives studio-core and MLflow a role of their own, each for its own
+  # database. It runs at every start and then ends, so an update of an
+  # older installation needs no step by hand.
+  postgres-roles:
+    image: postgres:15-alpine
+    container_name: evenbeam_postgres_roles
     env_file:
       - secrets/postgres.env
       - secrets/postgres-studio.env
+      - secrets/postgres-mlflow.env
+    entrypoint: ["sh", "/roles.sh"]
     volumes:
-      - pg_data:/var/lib/postgresql/data
-      - ./postgres/init:/docker-entrypoint-initdb.d:ro
-    restart: unless-stopped
-    networks:
-      - evenbeam_net
+      - ./postgres/init/10-studio.sh:/roles.sh:ro
+    cap_drop: [ALL]
+    security_opt: *no-new-rights
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    networks: [data_net]
 
   prometheus:
     profiles: [monitoring]
@@ -431,8 +461,7 @@ services:
     volumes:
       - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     restart: unless-stopped
-    networks:
-      - evenbeam_net
+    networks: [labs_net, tools_net]
 
   grafana:
     profiles: [monitoring]
@@ -455,8 +484,7 @@ services:
     depends_on:
       - prometheus
     restart: unless-stopped
-    networks:
-      - evenbeam_net
+    networks: [tools_net]
 
 networks:
   evenbeam_net:
@@ -468,6 +496,20 @@ networks:
           # Dynamic addresses come from the upper half only, so the fixed
           # UI address in the lower half is always free.
           ip_range: ${EVENBEAM_DYNAMIC_RANGE:-${LLMOPS_DYNAMIC_RANGE:-172.28.0.128/25}}
+  # "internal": a container that is only on such networks cannot open a
+  # connection to the internet, and nothing outside can reach it.
+  labs_net:
+    internal: true
+  vectors_net:
+    internal: true
+  data_net:
+    internal: true
+  queue_net:
+    internal: true
+  # Ollama downloads models; the gateway calls it.
+  models_net:
+  # MLflow, Prometheus and Grafana: pages for this computer only.
+  tools_net:
 
 volumes:
   gateway_state:

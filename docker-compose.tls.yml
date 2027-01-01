@@ -1,0 +1,50 @@
+# HTTPS for a server that other people open.
+#
+#   EVENBEAM_HOST=evenbeam.example.com \
+#   docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d
+#
+# Caddy gets a certificate for the name by itself: the name must point to
+# this server, and ports 80 and 443 must be open. A name inside a company
+# (TLS_MODE="tls internal") gets a certificate of Caddy's own authority,
+# which the browsers must trust first.
+#
+# The page is then open only through Caddy, a request over HTTP goes to
+# HTTPS, and the browser sends the cookies over HTTPS only.
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: evenbeam_caddy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - EVENBEAM_HOST=${EVENBEAM_HOST:?set EVENBEAM_HOST to the name of this server}
+      - TLS_MODE=${TLS_MODE:-}
+    volumes:
+      - ./tls/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      - studio-ui
+    restart: unless-stopped
+    networks:
+      evenbeam_net:
+        # studio-ui takes the address of the visitor only from here, so the
+        # limit of sign-in attempts counts people and not Caddy.
+        ipv4_address: ${CADDY_IP:-172.28.0.11}
+
+  studio-ui:
+    ports: !reset []
+    environment:
+      - TRUSTED_PROXY=${CADDY_IP:-172.28.0.11}
+
+  studio-core:
+    environment:
+      - STUDIO_COOKIE_SECURE=true
+
+volumes:
+  caddy_data:
