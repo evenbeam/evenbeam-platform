@@ -54,6 +54,10 @@ x-python-service: &python-service
   # One service cannot take the memory or the processes of the computer.
   mem_limit: ${SERVICE_MEMORY:-2g}
   pids_limit: 512
+  # A program that gets in cannot change the code or leave a file: only the
+  # volumes and a small /tmp in memory take files.
+  read_only: true
+  tmpfs: [/tmp:size=512m,mode=1777]
 
 # A lab: scripts/lab_switch.py runs in front of it, so an admin can turn it
 # on and off in the app (Operate, Labs) without Docker.
@@ -98,6 +102,8 @@ services:
       context: https://github.com/evenbeam/evenbeam-gateway.git#${GATEWAY_REF:-main}
     image: ${GATEWAY_IMAGE:-ghcr.io/evenbeam/evenbeam-gateway:${EVENBEAM_VERSION:-${LLMOPS_VERSION:-latest}}}
     container_name: evenbeam_gateway
+    read_only: true
+    tmpfs: [/tmp:size=64m]
     # VALKEY_URL with its password (make keys).
     env_file: secrets/valkey-gateway.env
     # Only this computer. API_BIND=0.0.0.0: other computers too.

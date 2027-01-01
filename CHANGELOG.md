@@ -17,6 +17,7 @@ Version 1.0.1 has no release of its own: its changes are part of 1.1.0.
 - MLflow 3.19 (was 3.7). It changes its database at the first start, and MLflow 3.7 cannot read it after that: make a backup before the update. Valkey 8.1.13, Prometheus 3.13.7 and Grafana 12.4.18.
 
 ### Security
+- The containers of the gateway, studio-core and the labs cannot write in their image. With HTTPS the API pages (`/docs`) are closed.
 - The release signs each image, and refuses a version that is out already. The README has the command that checks an image.
 - `gateway_keys.py --rotate <service>` changes one key without a stop. `docs/keys.md` says how to change every secret.
 - `make backup` makes an encrypted copy, and `make restore` refuses a changed one. Copies older than 30 days are deleted (`BACKUP_DAYS`).

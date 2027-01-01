@@ -45,6 +45,11 @@ services:
   studio-core:
     environment:
       - STUDIO_COOKIE_SECURE=true
+      - API_DOCS=false
+
+  gateway:
+    environment:
+      - API_DOCS=false
 
 volumes:
   caddy_data:
