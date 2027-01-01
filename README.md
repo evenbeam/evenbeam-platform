@@ -173,7 +173,7 @@ The script writes only the files that do not exist. The service `postgres-roles`
 | Stop the stack and keep the data | `make down`. |
 | Delete the stack and all its data | `make clean`. It asks first. |
 
-A copy does not contain `secrets/` and `gateway/keys/`. Keep them in a safe place: without them, a restore on another computer does not work. The models of Ollama and the data of the labs, Grafana and ChromaDB are also not in the copy.
+A copy does not contain `secrets/` and `gateway/keys/`. Keep them in a safe place: without them, a restore on another computer does not work. The copy has the data of the labs and of ChromaDB. The models of Ollama and the data of Grafana are not in it.
 
 ### Demo
 

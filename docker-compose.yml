@@ -398,7 +398,7 @@ services:
     image: ${UI_IMAGE:-ghcr.io/evenbeam/evenbeam-ui:${EVENBEAM_VERSION:-${LLMOPS_VERSION:-latest}}}
     container_name: evenbeam_ui
     ports:
-      - "${UI_BIND:-0.0.0.0}:5173:80"
+      - "${UI_BIND:-127.0.0.1}:5173:80"
     cap_drop: [ALL]
     cap_add: [CHOWN, NET_BIND_SERVICE, SETGID, SETUID]
     security_opt: *no-new-rights
