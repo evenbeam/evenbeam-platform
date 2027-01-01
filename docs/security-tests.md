@@ -10,7 +10,7 @@ What we tried, how, and what we did not try. The authors did these tests, with a
 | API keys with few rights | Tests: a key cannot make, list or stop keys, and cannot do a sensitive action | Automatic |
 | Sign-in | Tests: limit for wrong passwords, also for many at the same time. Two-step sign-in with the example codes of RFC 6238. | Automatic |
 | Files | Tests: archives, programs, PDF files with active content, very deep JSON, large files and requests | Automatic |
-| Text that gives orders to the model | Ten attack texts are in the SDK. Tests: each text stays between its marks, and a judge counts only after a person compared its answers with their own. **Not measured with each model.** | Automatic |
+| Text that gives orders to the model | Ten attack texts are in the SDK. Tests: each text stays between its marks, and a judge counts only after a person compared its answers with their own. Measured with one model: `llama3.2:3b` as a judge was fooled by 0 of 10. **Other models are not measured**: run `python -m evenbeam_sdk.eval.attack_check <model>` for yours. | Automatic, the model by hand |
 | GitHub webhook | Tests: wrong signature, the same event two times, mentions and links in a comment | Automatic |
 | Audit log | Tests: nobody changes or deletes a new entry, also not with SQL | Automatic, SQLite. By hand on PostgreSQL. |
 | Deleted data | Tests: the database, the files and the request to the labs | Automatic, SQLite. By hand on PostgreSQL. |
