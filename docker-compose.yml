@@ -70,7 +70,7 @@ services:
   # ==========================================
   ollama:
     profiles: [ollama]
-    image: ollama/ollama:0.40.26
+    image: ollama/ollama:0.40.26@sha256:668c3d617fb5909328accbb74eb435e2fde5573a6b8227636c6d90fa0abf52b5
     container_name: evenbeam_ollama
     ports:
       - "${DEV_PORTS_BIND:-127.0.0.1}:11435:11434"
@@ -135,7 +135,7 @@ services:
   # Valkey (BSD-3, Redis-protocol compatible): the counters of the gateway
   # and the queue of studio-core. No host port; a password (make keys).
   valkey:
-    image: valkey/valkey:8.1.13-alpine
+    image: valkey/valkey:8.1.13-alpine@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1
     container_name: evenbeam_valkey
     env_file: secrets/valkey.env
     command:
@@ -151,7 +151,7 @@ services:
 
   chromadb:
     profiles: [lab-rag, lab-memory]
-    image: chromadb/chroma:0.5.3
+    image: chromadb/chroma:0.5.3@sha256:902b01da2bc06ee4c722f472cf3db88f131bad9b49a2b851c8fe7676e5f5b1e6
     container_name: evenbeam_chroma
     # Chroma has no sign-in, and known holes without a fixed release. Only
     # the two labs that use it are on its network, and it has no internet.
@@ -413,7 +413,7 @@ services:
   #    /metrics via evenbeam_sdk's shared instrumentation helper.
   # ==========================================
   postgres:
-    image: postgres:15-alpine
+    image: postgres:15-alpine@sha256:9b8a3e9df409af98166c2faa940273f65a7a09fe4d5639c12027106aaaf3f8c1
     container_name: evenbeam_postgres
     environment:
       - POSTGRES_USER=mlflow
@@ -435,7 +435,7 @@ services:
   # database. It runs at every start and then ends, so an update of an
   # older installation needs no step by hand.
   postgres-roles:
-    image: postgres:15-alpine
+    image: postgres:15-alpine@sha256:9b8a3e9df409af98166c2faa940273f65a7a09fe4d5639c12027106aaaf3f8c1
     container_name: evenbeam_postgres_roles
     env_file:
       - secrets/postgres.env
@@ -454,7 +454,7 @@ services:
 
   prometheus:
     profiles: [monitoring]
-    image: prom/prometheus:v3.13.7
+    image: prom/prometheus:v3.13.7@sha256:51c6c8c4b7866c76507995b1a16559e32ea8e96a75f77aba60d681ff40a973b9
     container_name: evenbeam_prometheus
     ports:
       - "${DEV_PORTS_BIND:-127.0.0.1}:9090:9090"
@@ -465,7 +465,7 @@ services:
 
   grafana:
     profiles: [monitoring]
-    image: grafana/grafana:12.4.18
+    image: grafana/grafana:12.4.18@sha256:89a5cff883122647a8e6bedd628d747264cc657c0bdedc04e9e281388bff8dcc
     container_name: evenbeam_grafana
     ports:
       - "${DEV_PORTS_BIND:-127.0.0.1}:3001:3000"

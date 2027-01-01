@@ -16,7 +16,7 @@ ARG REPO_HEADS=""
 ARG INCLUDE_LABS="rag,promptops,schema,review,memory"
 ARG INCLUDE_STUDIO="true"
 
-FROM python:3.11-slim AS builder
+FROM python:3.11-slim@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends git build-essential \
     && rm -rf /var/lib/apt/lists/*
@@ -32,14 +32,22 @@ ARG INCLUDE_STUDIO
 WORKDIR /build
 COPY --chmod=0755 scripts/repo_ref.sh /usr/local/bin/repo-ref
 
+# Every package with its version and its hash: a build of the same commit
+# gives the same packages, and a changed file on PyPI stops the build.
+# scripts/lock.sh makes the two lists. The repositories below install with
+# --no-deps; `pip check` at the end finds a package that the list misses.
+COPY python/requirements.txt python/build.txt /build/
+RUN pip install --no-cache-dir --default-timeout=1000 --user --no-deps --require-hashes -r requirements.txt && \
+    pip install --no-cache-dir --no-deps --require-hashes -r build.txt
+
 # 1. Install evenbeam-sdk
 RUN echo "${REPO_HEADS}" > /tmp/repo-heads && \
     git clone -b "$(repo-ref evenbeam-sdk)" https://github.com/${GIT_ORG}/evenbeam-sdk.git /tmp/evenbeam-sdk && \
     cd /tmp/evenbeam-sdk && \
     if [ -f "pyproject.toml" ]; then \
-        pip install --no-cache-dir --default-timeout=1000 --user .; \
+        pip install --no-cache-dir --default-timeout=1000 --user --no-deps --no-build-isolation .; \
     elif [ -d "evenbeam-sdk" ] && [ -f "evenbeam-sdk/pyproject.toml" ]; then \
-        pip install --no-cache-dir --default-timeout=1000 --user ./evenbeam-sdk; \
+        pip install --no-cache-dir --default-timeout=1000 --user --no-deps --no-build-isolation ./evenbeam-sdk; \
     else \
         echo "Error: pyproject.toml not found!" && ls -R /tmp/evenbeam-sdk && exit 1; \
     fi
@@ -59,9 +67,9 @@ RUN set -eu; \
       git clone -b "$(repo-ref ${repo})" https://github.com/${GIT_ORG}/${repo}.git /tmp/${repo} && \
       cd /tmp/${repo} && \
       if [ -f "pyproject.toml" ]; then \
-          pip install --no-cache-dir --default-timeout=1000 --user .; \
+          pip install --no-cache-dir --default-timeout=1000 --user --no-deps --no-build-isolation .; \
       elif [ -d "$dir" ] && [ -f "$dir/pyproject.toml" ]; then \
-          pip install --no-cache-dir --default-timeout=1000 --user "./$dir"; \
+          pip install --no-cache-dir --default-timeout=1000 --user --no-deps --no-build-isolation "./$dir"; \
       else \
           echo "Error: pyproject.toml not found in $repo" && ls -R /tmp/${repo} && exit 1; \
       fi; \
@@ -80,11 +88,15 @@ RUN echo "${STUDIO_HEAD}" > /tmp/studio-head && \
       rm -rf /tmp/evenbeam && \
       git clone -b ${STUDIO_REF} https://github.com/${GIT_ORG}/evenbeam.git /tmp/evenbeam && \
       cd /tmp/evenbeam && \
-      pip install --no-cache-dir --default-timeout=1000 --user . && \
+      pip install --no-cache-dir --default-timeout=1000 --user --no-deps --no-build-isolation . && \
       mkdir -p suites datasets ; \
-    fi
+    fi && \
+    pip check && \
+    for repo in /tmp/evenbeam*; do \
+      if [ -d "$repo/.git" ]; then echo "$(basename "$repo") $(git -C "$repo" rev-parse HEAD)"; fi; \
+    done > /tmp/commits
 
-FROM python:3.11-slim
+FROM python:3.11-slim@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d
 WORKDIR /app
 # The packages belong to root: the services cannot change them.
 COPY --from=builder /root/.local /opt/evenbeam
@@ -92,6 +104,8 @@ COPY --chmod=0755 entrypoint.sh /entrypoint.sh
 # Gate suites and their datasets: files, reviewed in the studio repository.
 COPY --from=builder /tmp/evenbeam/suites /app/suites
 COPY --from=builder /tmp/evenbeam/datasets /app/datasets
+# The commit of each repository in this image.
+COPY --from=builder /tmp/commits /app/COMMITS
 ENV PYTHONUSERBASE=/opt/evenbeam \
     PATH=/opt/evenbeam/bin:$PATH \
     HOME=/home/evenbeam
@@ -112,5 +126,7 @@ USER evenbeam
 RUN python -c "from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2; ONNXMiniLM_L6_V2()(['warm up'])"
 # entrypoint.sh gives the volumes to "evenbeam" and changes to that user.
 USER root
+# A running service installs nothing.
+RUN pip uninstall -y -q pip setuptools wheel --root-user-action=ignore
 EXPOSE 8000
 ENTRYPOINT ["/entrypoint.sh"]
