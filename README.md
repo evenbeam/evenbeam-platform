@@ -16,6 +16,8 @@ _Formerly LLMOps Studio._
 > This README uses ASD-STE100 Simplified Technical English.
 
 > Read [docs/limits.md](docs/limits.md) before you use the platform for a decision: what v1 does not do, and what its numbers do not show.
+>
+> Before you put personal data in it: [docs/personal-data.md](docs/personal-data.md) (KVKK and GDPR).
 
 ## Contents
 
