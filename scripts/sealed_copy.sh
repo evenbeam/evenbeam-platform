@@ -56,11 +56,11 @@ open_folder() {
 # A folder with another name is not touched.
 drop_old_copies() {
   [ "$1" -gt 0 ] || return 0
-  for folder in backups/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]; do
-    [ -d "$folder" ] && [ -s "$folder/sums.code" ] || continue
-    if [ -n "$(find "$folder" -maxdepth 0 -mtime "+$1")" ]; then
-      rm -rf "$folder"
-      echo "Deleted $folder: older than $1 days."
+  for old in backups/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]; do
+    [ -d "$old" ] && [ -s "$old/sums.code" ] || continue
+    if [ -n "$(find "$old" -maxdepth 0 -mtime "+$1")" ]; then
+      rm -rf "$old"
+      echo "Deleted $old: older than $1 days."
     fi
   done
 }

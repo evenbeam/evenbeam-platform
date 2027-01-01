@@ -32,5 +32,9 @@ SELECT format('ALTER TABLE public.%I OWNER TO mlflow_app', relname)
   FROM pg_class
   WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p', 'v')
     AND relowner <> 'mlflow_app'::regrole \gexec
+
+-- After a repair by hand, the schema can belong to the superuser.
+\connect studio
+ALTER SCHEMA public OWNER TO studio;
 SQL
 echo "The roles of studio-core and MLflow are ready."

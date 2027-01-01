@@ -28,7 +28,7 @@ mkdir -p backups/mine
 for name in 2026-01-01-000000 2026-12-31-000000; do cp -r copy "backups/$name"; done
 touch -d "40 days ago" backups/2026-01-01-000000 backups/mine
 drop_old_copies 0 > /dev/null; [ -d backups/2026-01-01-000000 ] || fail "0 days deletes"
-drop_old_copies 30 > /dev/null
+folder=mine; drop_old_copies 30 > /dev/null; [ "$folder" = mine ] || fail "the name of the new copy is lost"
 [ ! -d backups/2026-01-01-000000 ] || fail "the old copy stays"
 [ -d backups/2026-12-31-000000 ] && [ -d backups/mine ] || fail "too much is deleted"
 echo "sealed copies: ok"

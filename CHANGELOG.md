@@ -34,6 +34,7 @@ Version 1.0.1 has no release of its own: its changes are part of 1.1.0.
 - `STUDIO_COOKIE_SECURE=true` for an installation behind HTTPS.
 
 ### Fixed
+- After a restore, studio-core gets its rights on the database back when the schema was made again by hand. `make backup` names the folder that it made.
 - `make restore` on a new computer waits until Postgres has its databases.
 
 ## 1.0.1 (part of 1.1.0)
