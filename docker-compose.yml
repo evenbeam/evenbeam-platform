@@ -57,7 +57,7 @@ x-python-service: &python-service
   # A program that gets in cannot change the code or leave a file: only the
   # volumes and a small /tmp in memory take files.
   read_only: true
-  tmpfs: [/tmp:size=512m,mode=1777]
+  tmpfs: ["/tmp:size=512m,mode=1777"]
 
 # A lab: scripts/lab_switch.py runs in front of it, so an admin can turn it
 # on and off in the app (Operate, Labs) without Docker.
