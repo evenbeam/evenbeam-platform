@@ -118,7 +118,8 @@ class GatewayKeyGenerator:
 
     def rotate(self, name: str, hours: int) -> None:
         """A new key beside the old one, which gets an end. Keys that ended
-        before leave the file."""
+        before leave the file. An earlier end of a key stays; with a new
+        end before it, also an older key stops then: ``--hours 0`` stops all."""
         now = datetime.now(timezone.utc)
         end = (now + timedelta(hours=hours)).strftime(self.TIME)
         head, *entries = self.keys_file.read_text(encoding="utf-8").split("  - name: ")
@@ -128,8 +129,10 @@ class GatewayKeyGenerator:
             ends = [line for line in lines if line.startswith("    expires_at: ")]
             if ends and ends[0].split("'")[1] <= now.strftime(self.TIME):
                 continue
-            if lines[0] == name and not ends:
-                lines.append(f"    expires_at: '{end}'")
+            if lines[0] == name:
+                first = min([end, *(line.split("'")[1] for line in ends)])
+                lines = [line for line in lines if line not in ends]
+                lines.append(f"    expires_at: '{first}'")
             kept.append("\n".join(lines))
         service = next(one for one in self.SERVICES if one.name == name)
         raw = self.PREFIX + secrets.token_urlsafe(24)

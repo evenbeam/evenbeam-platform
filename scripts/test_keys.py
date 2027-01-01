@@ -43,6 +43,18 @@ class GatewayKeysTest(unittest.TestCase):
         names = re.findall(r"name: (\S+)", self.keys.keys_file.read_text())
         self.assertEqual(len(GatewayKeyGenerator.SERVICES) + 1, len(names))
 
+    def test_a_stop_at_once_also_stops_the_keys_before(self) -> None:
+        first = self.raw("rag-lab")
+        self.keys.rotate("rag-lab", 24)
+        later = self.end(first)
+        self.keys.rotate("rag-lab", 48)
+        self.assertEqual(later, self.end(first))
+        self.keys.rotate("rag-lab", 0)
+        self.assertLess(self.end(first), later)
+
+    def end(self, raw: str) -> str:
+        return re.search(r"expires_at: '(.+?)'", self.entry(raw))[1]
+
     def test_force_makes_every_key_new(self) -> None:
         old = self.raw("studio-core")
         self.keys.generate()
