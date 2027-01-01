@@ -163,6 +163,7 @@ The script writes only the files that do not exist. The service `postgres-roles`
 | Make a copy of the data | `make backup`. It writes the two databases and the uploaded files to `backups/<date>`. The copy is encrypted. Its key is in `secrets/data-keys/`: keep that folder in another place than the copy, because without it nobody can open the copy. Copies older than 30 days are deleted (`BACKUP_DAYS`, 0 keeps them). |
 | Put a copy back | `make restore FROM=backups/<date>`, then `make up`. It asks first. |
 | Update to a new version | `make backup`, then `git pull`, then `make up`. studio-core changes its database tables at the start, and an older version cannot read them. The copy is the only way back. |
+| Check that an image comes from us | `gh attestation verify oci://ghcr.io/evenbeam/evenbeam-python:<version> --owner evenbeam`. The commits of its repositories: `docker run --rm --entrypoint cat ghcr.io/evenbeam/evenbeam-python:<version> /app/COMMITS`. |
 | Go back to the old version | A version before 1.1 cannot read an encrypted copy: first `sh scripts/backup.sh open backups/<date> backups/readable`, and use that folder. Get the old tag of this repository. Then `make restore FROM=backups/<date>` and `EVENBEAM_VERSION=<old version> make up`. |
 | Set a new password for an admin who cannot sign in | `make admin-password NAME=admin`. |
 | Stop the stack and keep the data | `make down`. |
