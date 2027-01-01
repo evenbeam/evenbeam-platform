@@ -15,7 +15,12 @@ What we tried, how, and what we did not try. The authors did these tests, with a
 | Audit log | Tests: nobody changes or deletes a new entry, also not with SQL | Automatic, SQLite. By hand on PostgreSQL. |
 | Deleted data | Tests: the database, the files and the request to the labs | Automatic, SQLite. By hand on PostgreSQL. |
 | Way out of the containers | `make egress-test`, and a connection from inside each container | By hand |
-| Closed networks | From a lab: no PostgreSQL, no Valkey, no ChromaDB of others | By hand |
+| Closed networks | From a lab: no PostgreSQL, no Valkey, no ChromaDB of others, no internet | By hand, on a running stack |
+| Random requests to the API | Schemathesis sent about 65,000 requests to 211 addresses: without sign-in, as a viewer and as a lead of a team. It found one error of the server (a very long name), which is fixed. Not scanned: as an admin, and the addresses that end a session or change a password. | By hand |
+| HTTPS | HTTP goes to HTTPS, the cookies are only for HTTPS, a false client address in a header does not count | By hand |
+| Rights of the containers | No service of Evenbeam runs as root or can change its own files | By hand |
+| Backup and restore | The disks of the databases and the files were deleted and came back from the copy. A changed copy is refused. | By hand |
+| Change of keys | An old gateway key stops at once with `--hours 0` | Automatic, and by hand |
 | Known holes in packages | Trivy reads the lock files of the gateway, the UI and the Python image, on each pull request and each week. CodeQL reads the code. | Automatic |
 | Keys in git | gitleaks on the whole history of ten repositories | Automatic |
 | Licences | [THIRD_PARTY.md](../THIRD_PARTY.md) | By hand |
