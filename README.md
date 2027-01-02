@@ -13,8 +13,6 @@ _Formerly LLMOps Studio._
 
 **The Docker Compose stack of Evenbeam: one command starts studio-core, the UI, the gateway, the labs and the shared services.**
 
-> This README uses ASD-STE100 Simplified Technical English.
-
 > Read [docs/limits.md](docs/limits.md) before you use the platform for a decision: what v1 does not do, and what its numbers do not show.
 >
 > Before you put personal data in it: [docs/personal-data.md](docs/personal-data.md) (KVKK and GDPR).
@@ -26,11 +24,13 @@ _Formerly LLMOps Studio._
 - [Architecture](#architecture)
 - [Fixed port contract](#fixed-port-contract)
 - [Quick start](#quick-start)
+- [Security of the stack](#security-of-the-stack)
 - [Benchmarks](#benchmarks)
 - [Build architecture](#build-architecture-one-shared-python-image)
 - [Extension points](#extension-points)
 - [Roadmap](#roadmap)
 - [License](#license)
+- [Trademarks](#trademarks)
 
 The changes of each release are in [CHANGELOG.md](CHANGELOG.md).
 
@@ -188,6 +188,17 @@ make demo
 `make smoke` signs in as the studio admin and runs a release gate on the mock model. The gate goes through studio-core, Postgres, Valkey, the Celery worker and the gateway.
 
 
+## Security of the stack
+
+- Every port listens on `127.0.0.1` only, until you change it. The labs, ChromaDB and Postgres have no port, and their networks have no way to the internet.
+- No service of Evenbeam runs as root or can change its own files.
+- `make keys` makes each password and key at random. No fixed password is in git.
+- `make backup` writes an encrypted copy. A changed copy is refused.
+- `docker-compose.tls.yml` adds HTTPS. Use it when other people open the app.
+- Each release image has a proof of its origin (`gh attestation verify`).
+
+What we tested, and what not: [docs/security-tests.md](docs/security-tests.md).
+
 ## Benchmarks
 
 `scripts/benchmark.py` measures a running stack. It uses only the Python standard library.
@@ -260,15 +271,15 @@ Then open `http://localhost:5173`.
 
 ## Roadmap
 
-The order after v1.0.0. Each phase adds only the items below. After the Lab Creator phase, the project gets maintenance only: fixes, security, dependencies, performance, tests and documents.
+The order after v1.1. Each phase adds only the items below. After the Lab Creator phase, the project gets maintenance only: fixes, security, dependencies, performance, tests and documents.
 
 | Phase | Contents |
 |---|---|
 | S1: upload quarantine | An uploaded PDF or binary file goes first to a read-only quarantine. A scanner container without network access (ClamAV, file kind, size, archive ratio) examines it. A clean file goes to the asset store. Audit entries `asset.quarantined`, `asset.released`, `asset.rejected`. |
-| 1.5: trust in the gate | Judge validation (a small human-labelled set; a warning below an agreement limit). Golden-set quality report (categories, difficulty, duplicate rows). Hardware data in each gate (GPU, VRAM, CPU, RAM, OS, quantization, warm-up). Robustness: the same gate does not start two times, a circuit breaker in the gateway, a retry does not count quota two times. A nightly FAIL opens a GitHub issue; a gate comments on a pull request; release freeze for each project; metric trends of an agent; `evenbeam dataset add`; a signed record of each release (attestation). |
+| 1.5: trust in the gate | Golden-set quality report (categories, difficulty, duplicate rows). Hardware data in each gate (GPU, VRAM, CPU, RAM, OS, quantization, warm-up). Robustness: the same gate does not start two times, a circuit breaker in the gateway, a retry does not count quota two times. A nightly FAIL opens a GitHub issue; a gate comments on a pull request; release freeze for each project; metric trends of an agent; `evenbeam dataset add`; a signed record of each release (attestation). |
 | LC: Lab Creator | A template repository for your own lab (FastAPI, gateway client, `lab.yaml` manifest, Dockerfile, compose profile, tests). studio-core reads the labs and their Workflow Studio nodes from the manifests. Gates also check continuous metrics (MAE, RMSE, sMAPE, MASE). The first example is a time-series forecasting lab in its own repository. |
 
-Not planned: live monitoring of production traffic, single sign-on, a Kubernetes chart. See [docs/limits.md](docs/limits.md).
+Not planned in these repositories: live monitoring of production traffic, single sign-on, a Kubernetes chart. See [docs/limits.md](docs/limits.md).
 
 ## License
 
@@ -286,3 +297,7 @@ The stack also runs software and models with their own licenses. Read them befor
 | Groq models (optional) | The model license and the Groq terms of service. Prompts and answers go to api.groq.com. |
 
 Your own models, datasets and corpora keep their licenses. The platform does not check them.
+
+## Trademarks
+
+The Evenbeam name and logo are not licensed under Apache 2.0 and may not be used to endorse or name derived products without permission.
