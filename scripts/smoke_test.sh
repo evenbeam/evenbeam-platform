@@ -140,41 +140,45 @@ if curl -fsS --max-time 10 -c "$JAR" -H 'content-type: application/json' \
     curl -sS --max-time 10 -b "$JAR" -H "X-CSRF-Token: $CSRF" \
       -H 'content-type: application/json' -d "$2" "$BASE:8000$1"
   }
-  # The agent goes to the admin's personal project: a team project needs
-  # the admin as a team member.
-  AGENT="smoke-$(date +%s)"
-  studio_post /api/v1/agents "{\"slug\":\"$AGENT\",\"type\":\"rag\"}" >/dev/null
-  studio_post "/api/v1/agents/$AGENT/versions" \
-    '{"model":"mock","prompt":{"name":"smoke","template":"Context: {context}\nQuestion: {question}"}}' >/dev/null
-  # A gate asks the agent's own questions: the ones of the suite, as a
-  # dataset of the project.
-  studio_get() { curl -fsS --max-time 10 -b "$JAR" "$BASE:8000$1"; }
-  ROWS=$(mktemp)
-  SAMPLE=$(studio_get /api/v1/suites/rag | python3 -c \
-    'import json, sys; print(json.load(sys.stdin)["suite"]["dataset"]["path"])')
-  studio_get "/api/v1/datasets/sample?path=$SAMPLE&limit=100" | python3 -c \
-    'import json, sys; [print(json.dumps(row)) for row in json.load(sys.stdin)["rows"]]' > "$ROWS"
-  curl -sS --max-time 20 -o /dev/null -b "$JAR" -H "X-CSRF-Token: $CSRF" \
-    -F kind=dataset -F "name=$AGENT" -F "file=@$ROWS;filename=rows.jsonl" "$BASE:8000/api/v1/assets"
-  SETTINGS=$(studio_get "/api/v1/agents/$AGENT/gate-settings" | python3 -c \
-    'import json, sys; print(json.dumps({**json.load(sys.stdin)["settings"], "dataset": sys.argv[1]}))' "$AGENT")
-  curl -sS --max-time 10 -o /dev/null -b "$JAR" -H "X-CSRF-Token: $CSRF" -X PUT \
-    -H 'content-type: application/json' -d "$SETTINGS" "$BASE:8000/api/v1/agents/$AGENT/gate-settings"
-  rm -f "$ROWS"
-  GATE=$(studio_post "/api/v1/agents/$AGENT/versions/1/gates" '{"suite":"rag"}')
-  GATE_ID=$(printf '%s' "$GATE" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
-  VERDICT=""
-  for _ in $(seq 60); do
-    VERDICT=$(curl -fsS --max-time 5 -b "$JAR" "$BASE:8000/api/v1/gates/$GATE_ID" \
-      | sed -n 's/.*"verdict":"\([A-Z_]*\)".*/\1/p')
-    [ -n "$VERDICT" ] && break
-    sleep 2
-  done
-  if [ "$VERDICT" = "PASS" ]; then
-    echo "✅ Gate run through the worker: PASS (gate $GATE_ID)"
+  if ! curl -fsS --max-time 10 -b "$JAR" "$BASE:8000/api/v1/models" | grep -q '"mock"'; then
+    echo "➖ Gate run through the worker -- needs the test model: start the stack with STUDIO_TEST_MODELS=1 (skipped)"
   else
-    echo "❌ Gate run through the worker -- verdict '${VERDICT:-none after 120 s}' (gate ${GATE_ID:-not started: $(printf '%s' "$GATE" | head -c 300)})"
-    FAILURES=$((FAILURES + 1))
+    # The agent goes to the admin's personal project: a team project needs
+    # the admin as a team member.
+    AGENT="smoke-$(date +%s)"
+    studio_post /api/v1/agents "{\"slug\":\"$AGENT\",\"type\":\"rag\"}" >/dev/null
+    studio_post "/api/v1/agents/$AGENT/versions" \
+      '{"model":"mock","prompt":{"name":"smoke","template":"Context: {context}\nQuestion: {question}"}}' >/dev/null
+    # A gate asks the agent's own questions: the ones of the suite, as a
+    # dataset of the project.
+    studio_get() { curl -fsS --max-time 10 -b "$JAR" "$BASE:8000$1"; }
+    ROWS=$(mktemp)
+    SAMPLE=$(studio_get /api/v1/suites/rag | python3 -c \
+      'import json, sys; print(json.load(sys.stdin)["suite"]["dataset"]["path"])')
+    studio_get "/api/v1/datasets/sample?path=$SAMPLE&limit=100" | python3 -c \
+      'import json, sys; [print(json.dumps(row)) for row in json.load(sys.stdin)["rows"]]' > "$ROWS"
+    curl -sS --max-time 20 -o /dev/null -b "$JAR" -H "X-CSRF-Token: $CSRF" \
+      -F kind=dataset -F "name=$AGENT" -F "file=@$ROWS;filename=rows.jsonl" "$BASE:8000/api/v1/assets"
+    SETTINGS=$(studio_get "/api/v1/agents/$AGENT/gate-settings" | python3 -c \
+      'import json, sys; print(json.dumps({**json.load(sys.stdin)["settings"], "dataset": sys.argv[1]}))' "$AGENT")
+    curl -sS --max-time 10 -o /dev/null -b "$JAR" -H "X-CSRF-Token: $CSRF" -X PUT \
+      -H 'content-type: application/json' -d "$SETTINGS" "$BASE:8000/api/v1/agents/$AGENT/gate-settings"
+    rm -f "$ROWS"
+    GATE=$(studio_post "/api/v1/agents/$AGENT/versions/1/gates" '{"suite":"rag"}')
+    GATE_ID=$(printf '%s' "$GATE" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+    VERDICT=""
+    for _ in $(seq 60); do
+      VERDICT=$(curl -fsS --max-time 5 -b "$JAR" "$BASE:8000/api/v1/gates/$GATE_ID" \
+        | sed -n 's/.*"verdict":"\([A-Z_]*\)".*/\1/p')
+      [ -n "$VERDICT" ] && break
+      sleep 2
+    done
+    if [ "$VERDICT" = "PASS" ]; then
+      echo "✅ Gate run through the worker: PASS (gate $GATE_ID)"
+    else
+      echo "❌ Gate run through the worker -- verdict '${VERDICT:-none after 120 s}' (gate ${GATE_ID:-not started: $(printf '%s' "$GATE" | head -c 300)})"
+      FAILURES=$((FAILURES + 1))
+    fi
   fi
 else
   echo "❌ Studio admin sign-in -- check $SECRETS and the studio-core logs"

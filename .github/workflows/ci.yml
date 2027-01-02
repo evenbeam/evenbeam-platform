@@ -61,6 +61,8 @@ jobs:
       # the smoke and egress tests check them. Ollama stays off; the
       # gateway's mock model serves the LLM calls.
       COMPOSE_PROFILES: lab-prompt,lab-schema,lab-review,lab-memory,lab-rag,mlflow
+      # The app lists the mock model only with this.
+      STUDIO_TEST_MODELS: "1"
     needs: validate-compose
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
