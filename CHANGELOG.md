@@ -12,6 +12,7 @@ Version 1.0.1 has no release of its own: its changes are part of 1.1.0.
 - `EGRESS_LOCKED=true` keeps the egress mode of the installation. The default lets an admin change it in the app.
 
 ### Changed
+- The UI starts again by itself after a restart of the computer, like the other services.
 - **The UI on port 5173 answers only this computer.** Before, it answered the whole network over HTTP. For other computers, use `docker-compose.tls.yml`, or set `UI_BIND=0.0.0.0` when you accept a page without HTTPS.
 - `make backup` also copies the providers, keys and models of the gateway and the data of the labs.
 - `STUDIO_TEST_MODELS`: the app lists the gateway's fake model only with 1.

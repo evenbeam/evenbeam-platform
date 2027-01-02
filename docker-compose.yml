@@ -399,6 +399,7 @@ services:
       dockerfile: Dockerfile
     image: ${UI_IMAGE:-ghcr.io/evenbeam/evenbeam-ui:${EVENBEAM_VERSION:-${LLMOPS_VERSION:-v1.1.0}}}
     container_name: evenbeam_ui
+    restart: unless-stopped
     ports:
       - "${UI_BIND:-127.0.0.1}:5173:80"
     cap_drop: [ALL]
