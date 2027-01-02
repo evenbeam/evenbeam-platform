@@ -71,6 +71,22 @@ jobs:
       # (docker compose up --build) builds and comes up healthy, so that's
       # what this job does end to end, rather than a meaningless
       # copy-pasted pytest step from an unrelated repo.
+      # A release changes some repositories together: build the same branch.
+      - name: Use the branch of this pull request in the other repositories, if they have it
+        if: github.head_ref != ''
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          has() { git ls-remote --exit-code --heads "https://github.com/evenbeam/$1.git" "refs/heads/$BRANCH" > /dev/null; }
+          if has evenbeam; then echo "STUDIO_REF=$BRANCH" >> "$GITHUB_ENV"; fi
+          if has evenbeam-ui; then echo "STUDIO_UI_REF=$BRANCH" >> "$GITHUB_ENV"; fi
+          if has evenbeam-gateway; then echo "GATEWAY_REF=$BRANCH" >> "$GITHUB_ENV"; fi
+          refs=""
+          for repo in sdk memory prompts rag review schema; do
+            if has "evenbeam-$repo"; then refs="$refs,evenbeam-$repo=$BRANCH"; fi
+          done
+          echo "REPO_REFS=${refs#,}" >> "$GITHUB_ENV"
+
       - name: Create gateway API keys and stack secrets
         run: make keys
 
