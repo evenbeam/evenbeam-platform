@@ -33,7 +33,7 @@ x-python-service: &python-service
       INCLUDE_STUDIO: "true"
   # The release image (make pull), or the one that `make build` makes.
   # Another name keeps a test stack (scripts/e2e.sh) off the images of yours.
-  image: ${PYTHON_IMAGE:-ghcr.io/evenbeam/evenbeam-python:${EVENBEAM_VERSION:-${LLMOPS_VERSION:-latest}}}
+  image: ${PYTHON_IMAGE:-ghcr.io/evenbeam/evenbeam-python:${EVENBEAM_VERSION:-${LLMOPS_VERSION:-v1.1.0}}}
   # Some labs (e.g. memory-lab) connect to ChromaDB at import time with no
   # retry; if they win the race and start before Chroma is ready, they
   # crash on startup. Unlike ollama/chromadb/mlflow, these services had no
@@ -102,7 +102,7 @@ services:
   gateway:
     build:
       context: https://github.com/evenbeam/evenbeam-gateway.git#${GATEWAY_REF:-main}
-    image: ${GATEWAY_IMAGE:-ghcr.io/evenbeam/evenbeam-gateway:${EVENBEAM_VERSION:-${LLMOPS_VERSION:-latest}}}
+    image: ${GATEWAY_IMAGE:-ghcr.io/evenbeam/evenbeam-gateway:${EVENBEAM_VERSION:-${LLMOPS_VERSION:-v1.1.0}}}
     container_name: evenbeam_gateway
     read_only: true
     tmpfs: [/tmp:size=64m]
@@ -397,7 +397,7 @@ services:
     build:
       context: https://github.com/evenbeam/evenbeam-ui.git#${STUDIO_UI_REF:-main}
       dockerfile: Dockerfile
-    image: ${UI_IMAGE:-ghcr.io/evenbeam/evenbeam-ui:${EVENBEAM_VERSION:-${LLMOPS_VERSION:-latest}}}
+    image: ${UI_IMAGE:-ghcr.io/evenbeam/evenbeam-ui:${EVENBEAM_VERSION:-${LLMOPS_VERSION:-v1.1.0}}}
     container_name: evenbeam_ui
     ports:
       - "${UI_BIND:-127.0.0.1}:5173:80"

@@ -130,7 +130,7 @@ make up            # keys, then the release images from GHCR, then the stack
 
 | Images | Command |
 |---|---|
-| Release images from GHCR (`ghcr.io/evenbeam/evenbeam-python`, `evenbeam-gateway`, `evenbeam-ui`) | `make up`. `EVENBEAM_VERSION=v1.0.0` selects a version; the default is `latest`. |
+| Release images from GHCR (`ghcr.io/evenbeam/evenbeam-python`, `evenbeam-gateway`, `evenbeam-ui`) | `make up`. Without a setting you get the version of this checkout, so a stack does not change by itself. `EVENBEAM_VERSION=<version>` selects another one. |
 | Build from source (a branch, your changes) | `make build`, then `make up PULL=0`. `STUDIO_REF`, `STUDIO_UI_REF`, `GATEWAY_REF` and `REPO_REFS` select the branches. |
 
 For a first gate in 10 minutes, follow [docs/quickstart.md](docs/quickstart.md).

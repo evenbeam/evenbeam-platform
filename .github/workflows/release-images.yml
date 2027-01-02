@@ -63,6 +63,12 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # `make up` of this tag must pull these images and not the next ones.
+      - name: The compose file names this version
+        run: |
+          test "$(grep -c "LLMOPS_VERSION:-$VERSION}" docker-compose.yml)" = 3 || {
+            echo "docker-compose.yml has another default version than $VERSION." >&2; exit 1; }
+
       # A version that is out never changes: a fix is a new version.
       - name: The version is new
         run: |

@@ -4,6 +4,8 @@
 
 Version 1.0.1 has no release of its own: its changes are part of 1.1.0.
 
+**Version 1.1.0 fixes security problems that are also in 1.0.0. Update from it (`make backup`, then `git pull`, then `make up`). There is no update of 1.0 itself.**
+
 ### Added
 - `scripts/lab_switch.py` runs in front of each lab. An admin turns a lab on, off, or on only when somebody uses it (Operate, Labs), without a restart. A lab that sleeps wakes at the next request.
 - The gateway and studio-core reach this computer at `host.docker.internal`, also on Linux. So the app can use the Ollama of this computer, and a check service on it.
@@ -20,6 +22,7 @@ Version 1.0.1 has no release of its own: its changes are part of 1.1.0.
 ### Security
 - `gateway_keys.py --rotate <service> --hours 0` stops every old key of the service, also one of an earlier change.
 - The containers of the gateway, studio-core and the labs cannot write in their image. With HTTPS the API pages (`/docs`) are closed.
+- A stack pulls the images of its own version, not `latest`.
 - The release signs each image, and refuses a version that is out already. The README has the command that checks an image.
 - `gateway_keys.py --rotate <service>` changes one key without a stop. `docs/keys.md` says how to change every secret.
 - `make backup` makes an encrypted copy, and `make restore` refuses a changed one. Copies older than 30 days are deleted (`BACKUP_DAYS`).

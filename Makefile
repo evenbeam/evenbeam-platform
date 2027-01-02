@@ -53,7 +53,8 @@ postgres-password: keys
 	docker compose up -d --wait postgres
 	echo "ALTER ROLE mlflow PASSWORD :'pw';" | docker compose exec -T postgres sh -c 'psql -q -U mlflow -d mlflow -v pw="$$POSTGRES_PASSWORD"'
 
-# Pull the release images from GHCR (EVENBEAM_VERSION, default latest).
+# Pull the release images from GHCR (EVENBEAM_VERSION, default: the
+# version of this checkout).
 # `make up` pulls first too; PULL=0 keeps the images that `make build` made.
 pull:
 	COMPOSE_PROFILES=$(PROFILES_FULL) docker compose pull --ignore-pull-failures
