@@ -16,7 +16,7 @@ ARG REPO_HEADS=""
 ARG INCLUDE_LABS="rag,promptops,schema,review,memory"
 ARG INCLUDE_STUDIO="true"
 
-FROM python:3.11-slim AS builder
+FROM python:3.11-slim@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends git build-essential \
     && rm -rf /var/lib/apt/lists/*
@@ -32,14 +32,22 @@ ARG INCLUDE_STUDIO
 WORKDIR /build
 COPY --chmod=0755 scripts/repo_ref.sh /usr/local/bin/repo-ref
 
+# Every package with its version and its hash: a build of the same commit
+# gives the same packages, and a changed file on PyPI stops the build.
+# scripts/lock.sh makes the two lists. The repositories below install with
+# --no-deps; `pip check` at the end finds a package that the list misses.
+COPY python/requirements.txt python/build.txt /build/
+RUN pip install --no-cache-dir --default-timeout=1000 --user --no-deps --require-hashes -r requirements.txt && \
+    pip install --no-cache-dir --no-deps --require-hashes -r build.txt
+
 # 1. Install evenbeam-sdk
 RUN echo "${REPO_HEADS}" > /tmp/repo-heads && \
     git clone -b "$(repo-ref evenbeam-sdk)" https://github.com/${GIT_ORG}/evenbeam-sdk.git /tmp/evenbeam-sdk && \
     cd /tmp/evenbeam-sdk && \
     if [ -f "pyproject.toml" ]; then \
-        pip install --no-cache-dir --default-timeout=1000 --user .; \
+        pip install --no-cache-dir --default-timeout=1000 --user --no-deps --no-build-isolation .; \
     elif [ -d "evenbeam-sdk" ] && [ -f "evenbeam-sdk/pyproject.toml" ]; then \
-        pip install --no-cache-dir --default-timeout=1000 --user ./evenbeam-sdk; \
+        pip install --no-cache-dir --default-timeout=1000 --user --no-deps --no-build-isolation ./evenbeam-sdk; \
     else \
         echo "Error: pyproject.toml not found!" && ls -R /tmp/evenbeam-sdk && exit 1; \
     fi
@@ -59,9 +67,9 @@ RUN set -eu; \
       git clone -b "$(repo-ref ${repo})" https://github.com/${GIT_ORG}/${repo}.git /tmp/${repo} && \
       cd /tmp/${repo} && \
       if [ -f "pyproject.toml" ]; then \
-          pip install --no-cache-dir --default-timeout=1000 --user .; \
+          pip install --no-cache-dir --default-timeout=1000 --user --no-deps --no-build-isolation .; \
       elif [ -d "$dir" ] && [ -f "$dir/pyproject.toml" ]; then \
-          pip install --no-cache-dir --default-timeout=1000 --user "./$dir"; \
+          pip install --no-cache-dir --default-timeout=1000 --user --no-deps --no-build-isolation "./$dir"; \
       else \
           echo "Error: pyproject.toml not found in $repo" && ls -R /tmp/${repo} && exit 1; \
       fi; \
@@ -80,18 +88,29 @@ RUN echo "${STUDIO_HEAD}" > /tmp/studio-head && \
       rm -rf /tmp/evenbeam && \
       git clone -b ${STUDIO_REF} https://github.com/${GIT_ORG}/evenbeam.git /tmp/evenbeam && \
       cd /tmp/evenbeam && \
-      pip install --no-cache-dir --default-timeout=1000 --user . && \
+      pip install --no-cache-dir --default-timeout=1000 --user --no-deps --no-build-isolation . && \
       mkdir -p suites datasets ; \
-    fi
+    fi && \
+    pip check && \
+    for repo in /tmp/evenbeam*; do \
+      if [ -d "$repo/.git" ]; then echo "$(basename "$repo") $(git -C "$repo" rev-parse HEAD)"; fi; \
+    done > /tmp/commits
 
-FROM python:3.11-slim
+FROM python:3.11-slim@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d
 WORKDIR /app
-COPY --from=builder /root/.local /root/.local
-COPY entrypoint.sh /entrypoint.sh
+# The packages belong to root: the services cannot change them.
+COPY --from=builder /root/.local /opt/evenbeam
+COPY --chmod=0755 entrypoint.sh /entrypoint.sh
 # Gate suites and their datasets: files, reviewed in the studio repository.
 COPY --from=builder /tmp/evenbeam/suites /app/suites
 COPY --from=builder /tmp/evenbeam/datasets /app/datasets
-ENV PATH=/root/.local/bin:$PATH
+# The commit of each repository in this image.
+COPY --from=builder /tmp/commits /app/COMMITS
+ENV PYTHONUSERBASE=/opt/evenbeam \
+    PATH=/opt/evenbeam/bin:$PATH \
+    HOME=/home/evenbeam
+# /app: the labs write their MLflow files there when the server is off.
+RUN useradd --create-home --uid 10001 evenbeam && chown evenbeam /app
 ENV STUDIO_SUITES_DIR=/app/suites \
     STUDIO_DATASETS_DIR=/app/datasets
 # No telemetry leaves the host (local-only deployments).
@@ -99,11 +118,16 @@ ENV ANONYMIZED_TELEMETRY=false \
     DEEPEVAL_TELEMETRY_OPT_OUT=YES \
     POSTHOG_DISABLED=1 \
     DO_NOT_TRACK=1 \
-    MLFLOW_DISABLE_TELEMETRY=true
+    MLFLOW_DISABLE_TELEMETRY=true \
+    ORT_DISABLE_TELEMETRY=1
 # The default embedding model of ChromaDB (all-MiniLM-L6-v2, ONNX) goes
 # into the image. Without it, rag-lab and memory-lab download it from S3 at
 # the first call, which fails on a stack without internet access.
+USER evenbeam
 RUN python -c "from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2; ONNXMiniLM_L6_V2()(['warm up'])"
-RUN chmod +x /entrypoint.sh
+# entrypoint.sh gives the volumes to "evenbeam" and changes to that user.
+USER root
+# A running service installs nothing.
+RUN pip uninstall -y -q pip setuptools wheel --root-user-action=ignore
 EXPOSE 8000
 ENTRYPOINT ["/entrypoint.sh"]

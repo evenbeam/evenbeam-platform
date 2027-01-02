@@ -152,6 +152,7 @@ class GateBenchmark:
         agents = {item["slug"] for item in self.session.send("GET", base)}
         if self.agent not in agents:
             self.session.send("POST", base, {"slug": self.agent, "type": "chat"})
+        self.use_demo_questions()
         template = (
             "Answer the refund question with yes or no.\n{question}\n"
             f"# benchmark {int(time.time())}"
@@ -178,6 +179,12 @@ class GateBenchmark:
             f"verdict {record.get('verdict')}, items {items}"
         )
         return [line]
+
+    def use_demo_questions(self) -> None:
+        """A gate asks the agent's own questions: here the ones of `make demo`."""
+        path = f"/api/v1/agents/{self.agent}/gate-settings?project={self.TEAM}"
+        settings = self.session.send("GET", path)["settings"]
+        self.session.send("PUT", path, {**settings, "dataset": f"demo-{self.SUITE}"})
 
     def wait(self, run_id: str) -> dict:
         deadline = time.monotonic() + self.timeout_s

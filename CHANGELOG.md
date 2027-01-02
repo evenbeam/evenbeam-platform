@@ -1,6 +1,49 @@
 # Changelog
 
-## 1.0.1 (2026-12-24)
+## 1.1.0
+
+Version 1.0.1 has no release of its own: its changes are part of 1.1.0.
+
+**Version 1.1.0 fixes security problems that are also in 1.0.0. Update from it (`make backup`, then `git pull`, then `make up`). There is no update of 1.0 itself.**
+
+### Added
+- `scripts/lab_switch.py` runs in front of each lab. An admin turns a lab on, off, or on only when somebody uses it (Operate, Labs), without a restart. A lab that sleeps wakes at the next request.
+- The gateway and studio-core reach this computer at `host.docker.internal`, also on Linux. So the app can use the Ollama of this computer, and a check service on it.
+- `EGRESS_LOCKED=true` keeps the egress mode of the installation. The default lets an admin change it in the app.
+
+### Changed
+- The UI starts again by itself after a restart of the computer, like the other services.
+- **The UI on port 5173 answers only this computer.** Before, it answered the whole network over HTTP. For other computers, use `docker-compose.tls.yml`, or set `UI_BIND=0.0.0.0` when you accept a page without HTTPS.
+- `make backup` also copies the providers, keys and models of the gateway and the data of the labs.
+- `STUDIO_TEST_MODELS`: the app lists the gateway's fake model only with 1.
+- `EGRESS_MODE` and the provider keys in `.env` are first values. A change in the app (Operate, Providers) goes before them and needs no restart.
+- The ports 8000 (API) and 8080 (gateway) answer only this computer. `API_BIND=0.0.0.0` opens them. The UI has the API on its own port.
+- MLflow 3.19 (was 3.7). It changes its database at the first start, and MLflow 3.7 cannot read it after that: make a backup before the update. Valkey 8.1.13, Prometheus 3.13.7 and Grafana 12.4.18.
+
+### Security
+- `gateway_keys.py --rotate <service> --hours 0` stops every old key of the service, also one of an earlier change.
+- The containers of the gateway, studio-core and the labs cannot write in their image. With HTTPS the API pages (`/docs`) are closed.
+- A stack pulls the images of its own version, not `latest`.
+- The release signs each image, and refuses a version that is out already. The README has the command that checks an image.
+- `gateway_keys.py --rotate <service>` changes one key without a stop. `docs/keys.md` says how to change every secret.
+- `make backup` makes an encrypted copy, and `make restore` refuses a changed one. Copies older than 30 days are deleted (`BACKUP_DAYS`).
+- The images are built from lock files with the hash of every package, and from base images with a fixed digest. Each image has a list of its packages (SBOM) and `/app/COMMITS` with the commit of every repository.
+- The labs, ChromaDB and Postgres have no port on the computer, and their networks have no way to the internet. For development: `docker-compose.dev-ports.yml`. For the GitHub reviews of the review lab: `docker-compose.github.yml`.
+- studio-core and MLflow have a database role of their own, each for its own database only. No service uses the superuser. `make up` changes an older installation by itself.
+- Valkey has a password (`make keys`).
+- `docker-compose.tls.yml`: HTTPS with Caddy.
+- Ollama 0.40.26 (was 0.32.0), without its cloud models.
+- A limit for the memory and the processes of each Python service (`SERVICE_MEMORY`, default 2g).
+- The Python services run as the user `evenbeam`, not as root, and cannot change their packages. The gateway, the UI and the Python services have only the Linux rights that they need.
+- `make backup` puts the key of the encrypted texts in `secrets/data-keys/`, not in the copy.
+- `STUDIO_COOKIE_SECURE=true` for an installation behind HTTPS.
+
+### Fixed
+- `stack_secrets.py --force` no longer writes a new admin, Grafana or webhook password into the files, because the other side keeps the old one. `make postgres-password` waits for the database.
+- After a restore, studio-core gets its rights on the database back when the schema was made again by hand. `make backup` names the folder that it made.
+- `make restore` on a new computer waits until Postgres has its databases.
+
+## 1.0.1 (part of 1.1.0)
 
 ### Added
 - `make backup` and `make restore FROM=<folder>`: a copy of the databases and the uploaded files. CI makes a copy and puts it back.

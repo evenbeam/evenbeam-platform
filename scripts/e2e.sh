@@ -42,6 +42,10 @@
 #                    none, so the gates read the full suites.
 #   E2E_UI_DIR       evenbeam-ui folder with the specs
 #                    (default ../evenbeam-ui)
+#   E2E_SPECS        the specs of a full run, for example "flow journey"
+#                    (default: all). acceptance needs demo before it, and
+#                    stage4 and v11 need stage3. CI runs such groups on
+#                    machines of their own, at the same time.
 #   E2E_SCREENSHOTS  1: also write the README screenshots to docs/images
 #   E2E_CLIPS        1: also record the promo clips (e2e/clips.spec.ts;
 #                    WebM files in ../media/clips)
@@ -49,6 +53,9 @@
 #   E2E_TEST_TIMEOUT_S, E2E_EXPECT_TIMEOUT_S  time of one test and of one
 #                    check (default 2400 and 60 s: a real model on a small
 #                    machine is slow)
+#   E2E_PROFILES     compose profiles of the test stack, for a small computer
+#                    (default: all). Without mlflow, also set
+#                    STACK_MLFLOW_URI=file:///tmp/mlruns.
 #   E2E_KEEP         1: keep the test stack after the run, to look at it
 #   E2E_OLLAMA_FROM  volume to copy the models from
 #                    (default evenbeam_ollama_data, when it exists)
@@ -67,12 +74,14 @@ MODEL="${E2E_MODEL:-llama3.2:3b}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 UI_DIR="$(cd "${E2E_UI_DIR:-$HERE/../evenbeam-ui}" && pwd)"
 OUT="${E2E_OUT:-$HERE/e2e-results}"
-PROFILES="ollama,lab-prompt,lab-schema,lab-review,lab-memory,lab-rag,mlflow,monitoring"
+PROFILES="${E2E_PROFILES:-ollama,lab-prompt,lab-schema,lab-review,lab-memory,lab-rag,mlflow,monitoring}"
 
-if [ "$PROJECT" = "evenbeam-platform" ]; then
-  echo "E2E_PROJECT must not be evenbeam-platform: the test removes its volumes." >&2
-  exit 2
-fi
+case "$PROJECT" in
+  evenbeam | evenbeam-platform | llmops-platform)
+    echo "E2E_PROJECT must not be $PROJECT: the test removes its volumes." >&2
+    exit 2
+    ;;
+esac
 
 export COMPOSE_PROJECT_NAME="$PROJECT"
 export COMPOSE_PROFILES="$PROFILES"
@@ -80,6 +89,7 @@ export PYTHON_IMAGE="$PROJECT-python:latest"
 export GATEWAY_IMAGE="$PROJECT-gateway:latest"
 export UI_IMAGE="$PROJECT-ui:latest"
 export DEMO_MODEL="$MODEL"
+[ "$MODEL" = "mock" ] && export STUDIO_TEST_MODELS=1
 cd "$HERE"
 mkdir -p "$OUT"
 failed=""
@@ -97,9 +107,9 @@ case "$MODEL" in
     export COMPOSE_PROFILES="lab-prompt,lab-schema,lab-review,lab-memory,lab-rag,mlflow,monitoring"
     export GROQ_MODEL="${E2E_JUDGE_MODEL:-$MODEL}"
     # The free plan gives 100 requests a day for each model, and a chat gate
-    # of the full suite sends 80 (160 with a baseline). The specs give their
-    # gates a small set of E2E_GATE_ROWS items (e2e/GateRows.ts). These gates
-    # end with NOT_ENOUGH_DATA, so the verdict checks need the local model.
+    # of the full suite sends 150 (300 with a baseline). The specs give their
+    # agents a small gate with E2E_GATE_ROWS items (e2e/GateRows.ts). The
+    # checks of the verdicts need the local model.
     export E2E_GATE_ROWS="${E2E_GATE_ROWS:-10}"
     real=0
     ;;
@@ -196,7 +206,7 @@ spec() {
     return
   fi
   if [ ! -f "$UI_DIR/e2e/$name.spec.ts" ]; then
-    echo "No spec $name: use demo, acceptance, stage2, stage3, stage4, screenshots, clips or benchmark." >&2
+    echo "No spec $name: use demo, acceptance, stage2, stage3, stage4, v11, flow, journey, screenshots, clips or benchmark." >&2
     exit 2
   fi
   spec_model="$(spec_model "$name")"
@@ -214,7 +224,8 @@ spec() {
 
 report() {
   if [ -n "$failed" ]; then
-    save_logs
+    # A stack that is gone has no logs: "all" saved them before.
+    [ "$MODE" = "all" ] || save_logs
     echo
     echo "FAILED:$failed"
     exit 1
@@ -231,7 +242,7 @@ case "$MODE" in
     echo "The test stack runs: http://localhost:5173. Next: make e2e-spec SPEC=demo"
     ;;
   spec)
-    [ $# -gt 0 ] || { echo "Give a spec: demo, acceptance, stage2, stage3, stage4, screenshots, clips or benchmark." >&2; exit 2; }
+    [ $# -gt 0 ] || { echo "Give a spec: demo, acceptance, stage2, stage3, stage4, v11, flow, journey, screenshots, clips or benchmark." >&2; exit 2; }
     curl -fsS -o /dev/null http://localhost:8000/health || { echo "No test stack runs: make e2e-up first." >&2; exit 2; }
     for name in "$@"; do spec "$name"; done
     report
@@ -245,10 +256,11 @@ case "$MODE" in
     trap - EXIT
     # The order matters: acceptance (M10), stage2 (N6) and stage3 (S5) read
     # the demo gates.
-    for name in demo acceptance stage2 stage3 stage4; do spec "$name"; done
+    for name in ${E2E_SPECS:-demo acceptance stage2 stage3 stage4 v11 flow journey}; do spec "$name"; done
     [ "${E2E_SCREENSHOTS:-0}" = "1" ] && spec screenshots
     [ "${E2E_CLIPS:-0}" = "1" ] && spec clips
     [ "${E2E_BENCHMARK:-0}" = "1" ] && spec benchmark
+    [ -z "$failed" ] || save_logs
     [ "${E2E_KEEP:-0}" = "1" ] || down
     report
     ;;

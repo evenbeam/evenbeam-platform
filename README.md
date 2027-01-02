@@ -13,20 +13,24 @@ _Formerly LLMOps Studio._
 
 **The Docker Compose stack of Evenbeam: one command starts studio-core, the UI, the gateway, the labs and the shared services.**
 
-> This README uses ASD-STE100 Simplified Technical English.
-
 > Read [docs/limits.md](docs/limits.md) before you use the platform for a decision: what v1 does not do, and what its numbers do not show.
+>
+> Before you put personal data in it: [docs/personal-data.md](docs/personal-data.md) (KVKK and GDPR).
+>
+> What we tested for security, and what not: [docs/security-tests.md](docs/security-tests.md).
 
 ## Contents
 
 - [Architecture](#architecture)
 - [Fixed port contract](#fixed-port-contract)
 - [Quick start](#quick-start)
+- [Security of the stack](#security-of-the-stack)
 - [Benchmarks](#benchmarks)
 - [Build architecture](#build-architecture-one-shared-python-image)
 - [Extension points](#extension-points)
 - [Roadmap](#roadmap)
 - [License](#license)
+- [Trademarks](#trademarks)
 
 The changes of each release are in [CHANGELOG.md](CHANGELOG.md).
 
@@ -41,7 +45,7 @@ flowchart LR
     Core --> VK[("Valkey")]
     VK --> W["studio-worker xN"]
     Beat["studio-beat<br/>nightly check, reaper"] --> VK
-    Core -->|HTTP| Labs["labs :8002-8006<br/>rag, prompt, schema, review, memory"]
+    Core -->|HTTP| Labs["labs (no host port)<br/>rag, prompt, schema, review, memory"]
     W -->|HTTP| Labs
     W --> GW["evenbeam-gateway :8080<br/>keys, limits, egress, metrics"]
     Labs --> GW
@@ -52,7 +56,7 @@ flowchart LR
     GW --> Prom["Prometheus, Grafana"]
 ```
 
-All model calls go through [evenbeam-gateway](https://github.com/evenbeam/evenbeam-gateway). Each lab and studio-core has its own API key (`make keys`), so Prometheus shows the latency, the tokens and the 429 answers of each service. `EGRESS_MODE=local-only` (default) blocks remote providers. `make egress-test` runs the stack on a network without internet access. Telemetry is off in every image.
+All model calls go through [evenbeam-gateway](https://github.com/evenbeam/evenbeam-gateway). Each lab and studio-core has its own API key (`make keys`), so Prometheus shows the latency, the tokens and the 429 answers of each service. `EGRESS_MODE=local-only` (default) blocks remote providers. An admin changes the mode and enters provider keys in the app (**Operate > Providers**); no restart is necessary. `EGRESS_LOCKED=true` keeps the mode. `make egress-test` runs the stack on a network without internet access. Telemetry is off in every image.
 
 The stack starts with one command. Compose profiles select the services:
 
@@ -76,7 +80,7 @@ make egress-test                   # run the stack without internet access
 make down
 ```
 
-`make up` also stops the services of the profiles that you did not select. The UI hides a lab that does not run, and a run that needs it gets a clear error. `make configure` changes only the `COMPOSE_PROFILES` line of `.env`.
+`make up` also stops the services of the profiles that you did not select. The UI hides a lab that does not run, and a run that needs it gets a clear error. `make configure` changes only the `COMPOSE_PROFILES` line of `.env`. An admin turns an installed lab on, off, or on when needed in the app (**Operate > Labs**).
 
 ## Fixed port contract
 
@@ -87,22 +91,31 @@ The README and the `.env.example` of each lab use these values.
 | LLM Gateway | `8080` | `8080` | Single entry point for LLM calls: keys, limits, egress, metrics |
 | Ollama | `11435` | `11434` | LLM inference (GGUF models); labs reach it only through the gateway |
 | Valkey | — | `6379` | Gateway limits (db 0); Celery queue and run events of studio (db 1). Internal only |
-| ChromaDB | `8088` | `8000` | Vector store |
+| ChromaDB | none | `8000` | Vector store |
 | MLflow | `5000` | `5000` | Experiment/run tracking |
 | Studio Core API | `8000` | `8000` | API, sign-in, agent registry, release gates |
 | Studio worker | — | — | Celery worker: executes workflow and gate runs (scale with `--scale studio-worker=N`) |
 | Studio beat | — | — | Celery beat: nightly gates of production versions, reaper of lost runs |
 | Studio UI | `5173` | `80` (nginx) | React Flow canvas |
-| RAG Benchmark Lab | `8002` | `8000` | Chunking/model grid search |
-| PromptOps Lab | `8003` | `8000` | Prompt A/B regression |
-| Schema Lab | `8004` | `8000` | Structured extraction |
-| Review Lab | `8005` | `8000` | Code review: analyzers and one model call |
-| Memory Lab | `8006` | `8000` | Conversational memory |
-| Postgres | `127.0.0.1:5432` | `5432` | MLflow backend and the `studio` database (only this host can connect) |
+| RAG Benchmark Lab | none | `8000` | Chunking/model grid search |
+| PromptOps Lab | none | `8000` | Prompt A/B regression |
+| Schema Lab | none | `8000` | Structured extraction |
+| Review Lab | none | `8000` | Code review: analyzers and one model call |
+| Memory Lab | none | `8000` | Conversational memory |
+| Postgres | none | `5432` | The `studio` and `mlflow` databases, each with a role of its own |
 | Prometheus *(optional)* | `9090` | `9090` | Metrics collection |
 | Grafana | `3001` | `3000` | Dashboards |
 
-Ollama, ChromaDB, MLflow, the labs, Prometheus and Grafana have no sign-in or a weak one, so their ports listen only on `127.0.0.1`. A direct call to a lab or to Ollama does not go through the role, provider and egress checks. `DEV_PORTS_BIND=0.0.0.0` opens them to the network; do not use it on a shared network. The gateway, studio-core and the UI listen on all interfaces.
+The labs, ChromaDB and Postgres have no port on your computer, and their networks have no way to the internet. The app calls the labs after its own checks. `docker-compose.dev-ports.yml` opens these ports for development, on `127.0.0.1` only. Ollama, MLflow, Prometheus and Grafana listen only on `127.0.0.1`, because they have no sign-in or a weak one.
+
+| File for a special case | What it does |
+|---|---|
+| `docker-compose.tls.yml` | HTTPS with Caddy, for a server that other people open. Set `EVENBEAM_HOST`. |
+| `docker-compose.github.yml` | The review lab gets a way to GitHub, for reviews of pull requests. |
+| `docker-compose.dev-ports.yml` | Ports for the labs, ChromaDB and Postgres on this computer. |
+| `docker-compose.egress-test.yml` | No service has a way to the internet. |
+
+An Ollama outside this stack must be version 0.35.0 or later. Set `OLLAMA_NO_CLOUD=1` for it, so that no model sends text to ollama.com.
 
 ## Quick start
 
@@ -117,7 +130,7 @@ make up            # keys, then the release images from GHCR, then the stack
 
 | Images | Command |
 |---|---|
-| Release images from GHCR (`ghcr.io/evenbeam/evenbeam-python`, `evenbeam-gateway`, `evenbeam-ui`) | `make up`. `EVENBEAM_VERSION=v1.0.0` selects a version; the default is `latest`. |
+| Release images from GHCR (`ghcr.io/evenbeam/evenbeam-python`, `evenbeam-gateway`, `evenbeam-ui`) | `make up`. Without a setting you get the version of this checkout, so a stack does not change by itself. `EVENBEAM_VERSION=<version>` selects another one. |
 | Build from source (a branch, your changes) | `make build`, then `make up PULL=0`. `STUDIO_REF`, `STUDIO_UI_REF`, `GATEWAY_REF` and `REPO_REFS` select the branches. |
 
 For a first gate in 10 minutes, follow [docs/quickstart.md](docs/quickstart.md).
@@ -133,32 +146,34 @@ curl -s localhost:8080/v1/chat/completions -H "Authorization: Bearer $KEY" \
 
 ### Studio sign-in and secrets
 
-`make keys` also writes random secrets. No fixed password is in git.
+`make keys` also writes random secrets. No fixed password is in git. To change a secret: [docs/keys.md](docs/keys.md).
 
 | File | Contents |
 |---|---|
 | `secrets/studio.env` | The database URL of studio-core and its workers. The first studio admin: user `admin`, password in `STUDIO_ADMIN_PASSWORD`. |
-| `secrets/postgres.env` | The password of the Postgres superuser (`mlflow`), for Postgres and MLflow. |
-| `secrets/postgres-studio.env` | The password of the `studio` database role. |
+| `secrets/postgres.env` | The password of the Postgres superuser (`mlflow`). Only Postgres and the service that makes the roles use it. |
+| `secrets/postgres-studio.env`, `secrets/postgres-mlflow.env` | The passwords of the database roles of studio-core and MLflow. |
+| `secrets/valkey*.env` | The password of Valkey, and its address for the gateway and studio-core. |
 | `secrets/grafana.env` | The password of the Grafana user `admin`. |
 | `secrets/review-lab.env` | The GitHub webhook secret of review-lab. |
 | `gateway/keys/studio-admin.env` | The gateway admin key of studio-core, for the Providers page (key status, egress allowlist). `make keys` adds it to an existing key set and does not change the other keys. |
 
-The script writes only the files that do not exist. Postgres creates the `studio` database when its volume is new. A Postgres volume from before v1.0.0 has the old fixed superuser password: run `make postgres-password` one time. If the volume is older than the `studio` database, run `make studio-db` one time.
+The script writes only the files that do not exist. The service `postgres-roles` makes the databases and roles at each start, also in a volume of an older version. A Postgres volume from before v1.0.0 has the old fixed superuser password: run `make postgres-password` one time.
 
 ### Backup and update
 
 | Task | Command |
 |---|---|
-| Make a copy of the data | `make backup`. It writes the two databases and the uploaded files to `backups/<date>`. |
+| Make a copy of the data | `make backup`. It writes the two databases and the uploaded files to `backups/<date>`. The copy is encrypted. Its key is in `secrets/data-keys/`: keep that folder in another place than the copy, because without it nobody can open the copy. Copies older than 30 days are deleted (`BACKUP_DAYS`, 0 keeps them). |
 | Put a copy back | `make restore FROM=backups/<date>`, then `make up`. It asks first. |
-| Update to a new version | `make backup`, then `git pull`, then `make up`. studio-core changes its database tables at the start. |
-| Go back to the old version | Get the old tag of this repository. Then `make restore FROM=backups/<date>` and `EVENBEAM_VERSION=<old version> make up`. |
+| Update to a new version | `make backup`, then `git pull`, then `make up`. studio-core changes its database tables at the start, and an older version cannot read them. The copy is the only way back. |
+| Check that an image comes from us | `gh attestation verify oci://ghcr.io/evenbeam/evenbeam-python:<version> --owner evenbeam`. The commits of its repositories: `docker run --rm --entrypoint cat ghcr.io/evenbeam/evenbeam-python:<version> /app/COMMITS`. |
+| Go back to the old version | A version before 1.1 cannot read an encrypted copy: first `sh scripts/backup.sh open backups/<date> backups/readable`, and use that folder. Get the old tag of this repository. Then `make restore FROM=backups/<date>` and `EVENBEAM_VERSION=<old version> make up`. |
 | Set a new password for an admin who cannot sign in | `make admin-password NAME=admin`. |
 | Stop the stack and keep the data | `make down`. |
 | Delete the stack and all its data | `make clean`. It asks first. |
 
-A copy does not contain `secrets/` and `gateway/keys/`. Keep them in a safe place: without them, a restore on another computer does not work. The models of Ollama and the data of the labs, Grafana and ChromaDB are also not in the copy.
+A copy does not contain `secrets/` and `gateway/keys/`. Keep them in a safe place: without them, a restore on another computer does not work. The copy has the data of the labs and of ChromaDB. The models of Ollama and the data of Grafana are not in it.
 
 ### Demo
 
@@ -173,6 +188,17 @@ make demo
 `make smoke` signs in as the studio admin and runs a release gate on the mock model. The gate goes through studio-core, Postgres, Valkey, the Celery worker and the gateway.
 
 
+## Security of the stack
+
+- Every port listens on `127.0.0.1` only, until you change it. The labs, ChromaDB and Postgres have no port, and their networks have no way to the internet.
+- No service of Evenbeam runs as root or can change its own files.
+- `make keys` makes each password and key at random. No fixed password is in git.
+- `make backup` writes an encrypted copy. A changed copy is refused.
+- `docker-compose.tls.yml` adds HTTPS. Use it when other people open the app.
+- Each release image has a proof of its origin (`gh attestation verify`).
+
+What we tested, and what not: [docs/security-tests.md](docs/security-tests.md).
+
 ## Benchmarks
 
 `scripts/benchmark.py` measures a running stack. It uses only the Python standard library.
@@ -184,7 +210,7 @@ STUDIO_PASSWORD=<admin password> python3 scripts/benchmark.py gate --model llama
 ```
 
 - **Latency that the gateway adds:** n calls to the mock model. For each call, the time that the client measures minus the time with the provider (header `X-Upstream-Seconds`). It includes the key check, the rate limit, the queue and the HTTP hops, but not the model.
-- **Gate duration:** one gate of the `chat` suite (40 items) for a new version of the agent `bench-<model>` in team `support`. It needs the demo data (`make demo`).
+- **Gate duration:** one gate of the `chat` suite (75 items) for a new version of the agent `bench-<model>` in team `support`. It needs the demo data (`make demo`).
 
 Results are given with n, as p50 and p95. A control-plane number is the time that the platform adds (mock model); an inference number is the time of a real model on one machine ([docs/limits.md](docs/limits.md#two-kinds-of-numbers)). They depend on the machine: the numbers below are for one machine and are not a promise.
 
@@ -239,21 +265,21 @@ Then open `http://localhost:5173`.
 | Need | What changes |
 |---|---|
 | Test your own fine-tuned model | `ollama create` in the stack's Ollama: see [docs/own-model.md](docs/own-model.md). |
-| Use Ollama on the host | `docker-compose.host-ollama.yml`. |
-| Use a remote provider | `docker-compose.groq.yml` and `EGRESS_MODE=allowlist`. Prompts and answers then leave the machine. |
+| Use Ollama on the host | In the app: **Operate > Providers > Ollama**. On Linux, start Ollama with `OLLAMA_HOST=0.0.0.0`. |
+| Use a remote provider | In the app: **Operate > Providers**, enter the key and allow the provider. For a stack without Ollama, use `docker-compose.groq.yml`. Prompts and answers then leave the machine. |
 | Add a monitoring tool | Add a service on `evenbeam_net`. |
 
 ## Roadmap
 
-The order after v1.0.0. Each phase adds only the items below. After the Lab Creator phase, the project gets maintenance only: fixes, security, dependencies, performance, tests and documents.
+The order after v1.1. Each phase adds only the items below. After the Lab Creator phase, the project gets maintenance only: fixes, security, dependencies, performance, tests and documents.
 
 | Phase | Contents |
 |---|---|
 | S1: upload quarantine | An uploaded PDF or binary file goes first to a read-only quarantine. A scanner container without network access (ClamAV, file kind, size, archive ratio) examines it. A clean file goes to the asset store. Audit entries `asset.quarantined`, `asset.released`, `asset.rejected`. |
-| 1.5: trust in the gate | Judge validation (a small human-labelled set; a warning below an agreement limit). Golden-set quality report (categories, difficulty, duplicate rows). Hardware data in each gate (GPU, VRAM, CPU, RAM, OS, quantization, warm-up). Robustness: the same gate does not start two times, a circuit breaker in the gateway, a retry does not count quota two times. A nightly FAIL opens a GitHub issue; a gate comments on a pull request; release freeze for each project; metric trends of an agent; `evenbeam dataset add`; a signed record of each release (attestation). |
+| 1.5: trust in the gate | Golden-set quality report (categories, difficulty, duplicate rows). Hardware data in each gate (GPU, VRAM, CPU, RAM, OS, quantization, warm-up). Robustness: the same gate does not start two times, a circuit breaker in the gateway, a retry does not count quota two times. A nightly FAIL opens a GitHub issue; a gate comments on a pull request; release freeze for each project; metric trends of an agent; `evenbeam dataset add`; a signed record of each release (attestation). |
 | LC: Lab Creator | A template repository for your own lab (FastAPI, gateway client, `lab.yaml` manifest, Dockerfile, compose profile, tests). studio-core reads the labs and their Workflow Studio nodes from the manifests. Gates also check continuous metrics (MAE, RMSE, sMAPE, MASE). The first example is a time-series forecasting lab in its own repository. |
 
-Not planned: live monitoring of production traffic, single sign-on, a Kubernetes chart. See [docs/limits.md](docs/limits.md).
+Not planned in these repositories: live monitoring of production traffic, single sign-on, a Kubernetes chart. See [docs/limits.md](docs/limits.md).
 
 ## License
 
@@ -271,3 +297,7 @@ The stack also runs software and models with their own licenses. Read them befor
 | Groq models (optional) | The model license and the Groq terms of service. Prompts and answers go to api.groq.com. |
 
 Your own models, datasets and corpora keep their licenses. The platform does not check them.
+
+## Trademarks
+
+The Evenbeam name and logo are not licensed under Apache 2.0 and may not be used to endorse or name derived products without permission.
