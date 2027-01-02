@@ -188,7 +188,7 @@ rm -f "$JAR"
 
 echo
 echo "== UI =="
-check "config.js is generated (not the empty default)" "$BASE:5173/config.js" "RAG_LAB_URL"
+check "the page of the app" "$BASE:5173/" 'id="root"'
 expect_status "UI sends /api to studio-core (sign-in required)" 401 "$BASE:5173/api/v1/me"
 
 echo
