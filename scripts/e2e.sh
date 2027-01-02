@@ -42,6 +42,10 @@
 #                    none, so the gates read the full suites.
 #   E2E_UI_DIR       evenbeam-ui folder with the specs
 #                    (default ../evenbeam-ui)
+#   E2E_SPECS        the specs of a full run, for example "flow journey"
+#                    (default: all). acceptance needs demo before it, and
+#                    stage4 and v11 need stage3. CI runs such groups on
+#                    machines of their own, at the same time.
 #   E2E_SCREENSHOTS  1: also write the README screenshots to docs/images
 #   E2E_CLIPS        1: also record the promo clips (e2e/clips.spec.ts;
 #                    WebM files in ../media/clips)
@@ -252,7 +256,7 @@ case "$MODE" in
     trap - EXIT
     # The order matters: acceptance (M10), stage2 (N6) and stage3 (S5) read
     # the demo gates.
-    for name in demo acceptance stage2 stage3 stage4 v11 flow journey; do spec "$name"; done
+    for name in ${E2E_SPECS:-demo acceptance stage2 stage3 stage4 v11 flow journey}; do spec "$name"; done
     [ "${E2E_SCREENSHOTS:-0}" = "1" ] && spec screenshots
     [ "${E2E_CLIPS:-0}" = "1" ] && spec clips
     [ "${E2E_BENCHMARK:-0}" = "1" ] && spec benchmark

@@ -1,7 +1,8 @@
 name: E2E
 
 # The full Playwright e2e (scripts/e2e.sh) on a new stack with the mock
-# model. It takes long, so it does not run on pull requests: start it by
+# model. Groups of specs run at the same time, each on its own machine. It
+# does not run on pull requests: start it by
 # hand, one time, before the pull requests of a stage are merged.
 on:
   workflow_dispatch:
@@ -34,9 +35,23 @@ permissions:
 jobs:
   e2e:
     if: inputs.job != 'pictures'
+    name: e2e (${{ matrix.specs }})
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
+    strategy:
+      # One run shows all failures.
+      fail-fast: false
+      matrix:
+        # A group keeps the specs that read the records of an earlier one.
+        include:
+          - { group: demo, specs: demo acceptance }
+          - { group: projects, specs: stage2 }
+          - { group: teams, specs: stage3 stage4 v11 }
+          - { group: flow, specs: flow journey }
     env:
+      E2E_SPECS: ${{ matrix.specs }}
+      # The mock model answers at once: a missing button shows early.
+      E2E_EXPECT_TIMEOUT_S: "30"
       STUDIO_REF: ${{ inputs.studio_ref }}
       STUDIO_UI_REF: ${{ inputs.ui_ref }}
       GATEWAY_REF: ${{ inputs.gateway_ref }}
@@ -71,7 +86,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: e2e-results
+          name: e2e-results-${{ matrix.group }}
           path: |
             e2e-results/
             evenbeam-ui/test-results/
